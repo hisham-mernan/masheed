@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { addAsset } from "@/app/actions";
+import { AssetRegistryFields } from "@/components/dashboard/RegistryFields";
 
 export default function AddAssetPage() {
   const [isLoading, setIsLoading] = useState(false);
@@ -54,6 +55,8 @@ export default function AddAssetPage() {
             <label style={{ fontWeight: 600, color: "var(--text-main)" }}>الموقع الجغرافي أو رقم الحساب</label>
             <input name="location" type="text" placeholder="الرياض، حي العليا" style={{ padding: "0.75rem", borderRadius: "6px", border: "1px solid var(--border-color)", background: "var(--bg-main)", color: "var(--text-main)" }} />
           </div>
+
+          <AssetRegistryFields />
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "1rem", marginTop: "1rem" }}>
             <button type="button" onClick={() => router.back()} className="btn-outline">إلغاء</button>

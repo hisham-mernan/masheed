@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateBeneficiary } from "@/app/actions";
+import { BeneficiaryIdentityFields } from "./RegistryFields";
 
 export default function EditBeneficiaryForm({ beneficiary }: { beneficiary: any }) {
   const [loading, setLoading] = useState(false);
@@ -61,6 +62,7 @@ export default function EditBeneficiaryForm({ beneficiary }: { beneficiary: any 
         <button type="submit" className="btn-primary" disabled={loading}>{loading ? "جاري الحفظ..." : "حفظ"}</button>
         <button type="button" onClick={() => router.back()} className="btn-outline">إلغاء</button>
       </div>
+      <div style={{ gridColumn: "1/-1" }}><BeneficiaryIdentityFields b={beneficiary} /></div>
       {error && <div style={{ gridColumn: "1/-1", background: "#FEF2F2", border: "1px solid #FECACA", color: "#DC2626", padding: "0.75rem 1rem", borderRadius: "6px" }}>{error}</div>}
     </form>
   );

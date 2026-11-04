@@ -110,3 +110,30 @@ export async function closeBankAccount(id: string) {
   revalidatePath("/dashboard/settings");
   return { success: true };
 }
+
+// Related parties (R23): the nazirs' relatives to the 2nd degree and their companies
+export async function addRelatedParty(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const fullName = text(fd, "full_name", 160);
+  const relation = text(fd, "relation", 80);
+  const idNumber = toLatin(text(fd, "id_number", 20));
+  if (fullName.length < 2 || relation.length < 2) return { status: "error", message: "اكتب الاسم وصلة القرابة" };
+  if (idNumber && !/^[0-9]{10}$/.test(idNumber)) return { status: "error", message: "رقم الهوية أو السجل 10 أرقام" };
+  const nazirId = text(fd, "nazir_id", 40);
+  const { error } = await ctx.supabase.from("waqf_related_parties").insert({
+    waqf_id: ctx.waqfId, full_name: fullName, relation, id_number: idNumber || null, nazir_id: nazirId || null,
+  });
+  if (error) return { status: "error", message: "تعذّر إضافة الطرف." };
+  return done("أُضيف الطرف ذو العلاقة");
+}
+
+export async function removeRelatedParty(id: string) {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { error: ctx.error };
+  const { error } = await ctx.supabase.from("waqf_related_parties").update({ status: "removed" })
+    .eq("id", id).eq("waqf_id", ctx.waqfId).eq("status", "active");
+  if (error) return { error: "تعذّر الإزالة" };
+  revalidatePath("/dashboard/settings");
+  return { success: true };
+}

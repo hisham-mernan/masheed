@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import { RecordChecks, assetChecks } from "@/components/dashboard/RecordChecks";
+import { nowMs } from "@/lib/account";
 import styles from "../assets.module.css";
 
 const CAT_AR: Record<string, string> = {
@@ -70,6 +72,10 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
           { label: "إجمالي المصروفات", value: expense.toLocaleString() + " ر.س" },
           { label: "صافي الريع", value: (income - expense).toLocaleString() + " ر.س" },
           { label: "الموقع", value: asset.location || "غير محدد" },
+          { label: "صفة الأصل", value: asset.asset_class === "disposable" ? "قابل للتصرف" : "موقوف" },
+          { label: "رقم الصك", value: asset.deed_number || "—" },
+          { label: "التسجيل لدى الهيئة", value: asset.gaw_asset_ref || "—" },
+          { label: "آخر تقييم", value: asset.valuation_date ? new Date(asset.valuation_date).toLocaleDateString("ar-SA-u-nu-latn") + (asset.valuer ? ` · ${asset.valuer}` : "") : "—" },
         ].map((c) => (
           <div key={c.label} className="glass-card" style={{ padding: "1rem", textAlign: "center" }}>
             <div style={{ fontSize: "1.1rem", fontWeight: 700 }}>{c.value}</div>
@@ -77,6 +83,8 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
           </div>
         ))}
       </div>
+
+      <RecordChecks checks={assetChecks(asset, nowMs())} />
 
       <div className="glass-card" style={{ padding: "1.5rem", marginBottom: "1.5rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>

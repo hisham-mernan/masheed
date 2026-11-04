@@ -98,6 +98,14 @@
   --gradient-hero-panel:  linear-gradient(145deg, #4a2d8a 0%, #6b46a8 40%, #8561AD 100%);
   --pattern-lattice:      repeating-linear-gradient(45deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 60px), repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 60px);
   --font-num:             var(--font-thmanyah-sans), "Thmanyah Sans", var(--font-plex-arabic), sans-serif;
+
+  /* Older names still used by many system pages; they were never defined, so
+     inputs lost their borders and muted text fell back to the body colour */
+  --border-color:         var(--color-hairline-strong);
+  --bg-main:              var(--color-surface);
+  --bg-card:              var(--color-surface);
+  --text-main:            var(--color-text);
+  --text-muted:           var(--color-ink-3);
 }
 
 /* ─── Typography by Direction ─── */

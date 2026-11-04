@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { updateAsset } from "@/app/actions";
+import { AssetRegistryFields } from "./RegistryFields";
 
 export default function EditAssetForm({ asset }: { asset: any }) {
   const [loading, setLoading] = useState(false);
@@ -62,6 +63,7 @@ export default function EditAssetForm({ asset }: { asset: any }) {
           <option value="inactive">غير نشط</option>
         </select>
       </div>
+      <AssetRegistryFields asset={asset} />
       {error && <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#DC2626", padding: "0.75rem 1rem", borderRadius: "6px" }}>{error}</div>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: "1rem" }}>
         <button type="button" onClick={() => router.back()} className="btn-outline">إلغاء</button>

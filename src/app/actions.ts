@@ -7,6 +7,31 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 
 const WRITE_ROLES = ["admin", "supervisor"];
 
+// ── Fields the GAW rules need on assets and beneficiaries (see RegistryFields) ──
+const toLatinDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+const optText = (fd: FormData, k: string, max: number) => String(fd.get(k) ?? "").trim().slice(0, max) || null;
+const optDate = (fd: FormData, k: string) => { const v = String(fd.get(k) ?? ""); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null; };
+
+function assetRegistry(fd: FormData) {
+  const encumbrance = ["mortgaged", "substituted"].includes(String(fd.get("encumbrance"))) ? String(fd.get("encumbrance")) : "none";
+  return {
+    asset_class: fd.get("asset_class") === "disposable" ? "disposable" : "endowed",
+    deed_number: optText(fd, "deed_number", 60), deed_date: optDate(fd, "deed_date"), gaw_asset_ref: optText(fd, "gaw_asset_ref", 60),
+    valuation_date: optDate(fd, "valuation_date"), valuer: optText(fd, "valuer", 160),
+    encumbrance, encumbrance_court_ref: encumbrance === "none" ? null : optText(fd, "encumbrance_court_ref", 60),
+  };
+}
+
+function beneficiaryIdentity(fd: FormData): { error: string } | Record<string, string | null> {
+  const iban = toLatinDigits(String(fd.get("iban") ?? "")).replace(/\s+/g, "").toUpperCase();
+  if (iban && !/^SA[0-9]{22}$/.test(iban)) return { error: "الآيبان السعودي يبدأ بـ SA ويتبعه 22 رقماً" };
+  return {
+    nationality: optText(fd, "nationality", 60), birth_date: optDate(fd, "birth_date"), id_expiry: optDate(fd, "id_expiry"),
+    address: optText(fd, "address", 300), iban: iban || null, beneficiary_class: optText(fd, "beneficiary_class", 80),
+    verified_at: optDate(fd, "verified_at"),
+  };
+}
+
 async function getProfile(supabase: Awaited<ReturnType<typeof createClient>>) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { user: null, profile: null };
@@ -54,7 +79,8 @@ export async function addAsset(formData: FormData) {
     category,
     valuation: Number(valuation),
     location,
-    status: "active"
+    status: "active",
+    ...assetRegistry(formData),
   });
 
   if (error) return { error: error.message };
@@ -78,8 +104,11 @@ export async function addBeneficiary(formData: FormData) {
   const nationalId = formData.get("national_id") as string;
   const sharesOwned = formData.get("shares_owned") as string;
   const contactInfo = formData.get("contact_info") as string;
+  const identity = beneficiaryIdentity(formData);
+  if ("error" in identity) return { error: identity.error };
 
   const { error } = await supabase.from("beneficiaries").insert({
+    ...identity,
     waqf_id: waqfId,
     name: fullName,
     national_id: nationalId,
@@ -175,6 +204,25 @@ export async function addTransaction(formData: FormData) {
   const amount = formData.get("amount") as string;
   const description = formData.get("description") as string;
   const assetId = formData.get("asset_id") as string;
+  const bankAccountId = (formData.get("bank_account_id") as string) || null;
+  const CATEGORIES: Record<string, string[]> = {
+    income: ["rent", "dividend", "donation", "other_income"],
+    expense: ["maintenance", "operations", "fees", "nazir_fee", "other_expense"],
+  };
+  const picked = String(formData.get("category"));
+  if (!(CATEGORIES[type] || []).includes(picked)) {
+    redirect("/dashboard/finance/add?error=" + encodeURIComponent(type === "income" ? "اختر تصنيفاً من الإيرادات" : "اختر تصنيفاً من المصروفات"));
+  }
+  const category = picked;
+  const date = optDate(formData, "transaction_date");
+  if (date && date > new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)) {
+    redirect("/dashboard/finance/add?error=" + encodeURIComponent("لا يمكن تسجيل معاملة بتاريخ مستقبلي"));
+  }
+  // The account must be one of this waqf's active accounts
+  if (bankAccountId) {
+    const { data: acc } = await supabase.from("waqf_bank_accounts").select("id").eq("id", bankAccountId).eq("waqf_id", txWaqfId).eq("status", "active").maybeSingle();
+    if (!acc) redirect("/dashboard/finance/add?error=" + encodeURIComponent("الحساب البنكي غير صالح لهذا الوقف"));
+  }
 
   const { error } = await supabase.from("transactions").insert({
     waqf_id: txWaqfId,
@@ -182,8 +230,12 @@ export async function addTransaction(formData: FormData) {
     amount: Number(amount),
     description,
     asset_id: assetId ? assetId : null,
-    is_yield: type === "income",
-    category: type,
+    // Income is yield (ri'a) unless recorded as principal (asl), e.g. a new endowment or a sale
+    is_yield: type === "income" && formData.get("is_yield") !== "false",
+    category,
+    reference_no: optText(formData, "reference_no", 60),
+    bank_account_id: bankAccountId,
+    ...(date ? { transaction_date: date } : {}),
   });
 
   if (error) {
@@ -282,6 +334,7 @@ export async function updateAsset(formData: FormData) {
     valuation: Number(formData.get("valuation")),
     location: formData.get("location") as string,
     status: formData.get("status") as string,
+    ...assetRegistry(formData),
   }).eq("id", id).eq("waqf_id", ctx.writeWaqfId);
 
   if (error) return { error: error.message };
@@ -309,7 +362,10 @@ export async function updateBeneficiary(formData: FormData) {
   if ("error" in ctx) return { error: ctx.error };
 
   const id = formData.get("id") as string;
+  const identity = beneficiaryIdentity(formData);
+  if ("error" in identity) return { error: identity.error };
   const { error } = await supabase.from("beneficiaries").update({
+    ...identity,
     name: formData.get("full_name") as string,
     national_id: formData.get("national_id") as string,
     shares_owned: Number(formData.get("shares_owned")),
@@ -670,9 +726,12 @@ export async function addContract(formData: FormData) {
   const supabase = await createClient();
   const ctx = await requireWrite(supabase);
   if ("error" in ctx) return { error: ctx.error };
+  const counterpartyId = toLatinDigits(String(formData.get("counterparty_id") ?? "").trim());
+  if (counterpartyId && !/^[0-9]{10}$/.test(counterpartyId)) return { error: "رقم الهوية أو السجل التجاري 10 أرقام" };
   const { error } = await supabase.from("contracts").insert({
     waqf_id: ctx.writeWaqfId,
     counterparty: formData.get("counterparty") as string,
+    counterparty_id: counterpartyId || null,
     asset_id: str(formData.get("asset_id")),
     start_date: str(formData.get("start_date")),
     end_date: str(formData.get("end_date")),

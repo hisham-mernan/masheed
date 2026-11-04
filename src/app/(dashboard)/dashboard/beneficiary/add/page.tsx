@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { addBeneficiary } from "@/app/actions";
+import { BeneficiaryIdentityFields } from "@/components/dashboard/RegistryFields";
 
 export default function AddBeneficiaryPage() {
   const [isLoading, setIsLoading] = useState(false);
@@ -49,6 +50,8 @@ export default function AddBeneficiaryPage() {
             <label style={{ fontWeight: 600, color: "var(--text-main)" }}>بيانات التواصل (رقم جوال أو إيميل)</label>
             <input name="contact_info" type="text" placeholder="05xxxxxxxx" style={{ padding: "0.75rem", borderRadius: "6px", border: "1px solid var(--border-color)", background: "var(--bg-main)", color: "var(--text-main)" }} />
           </div>
+
+          <BeneficiaryIdentityFields />
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "1rem", marginTop: "1rem" }}>
             <button type="button" onClick={() => router.back()} className="btn-outline">إلغاء</button>

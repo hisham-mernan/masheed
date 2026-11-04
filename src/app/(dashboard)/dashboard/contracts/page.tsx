@@ -28,13 +28,14 @@ export default async function ContractsPage() {
   const activeContracts = (contracts || []).filter(c => c.status === "active");
   const expiringSoon = activeContracts.filter(c => c.end_date && new Date(c.end_date) <= soon && new Date(c.end_date) >= now);
   const totalRent = activeContracts.reduce((s, c) => s + Number(c.annual_rent || 0), 0);
+  const related = activeContracts.filter(c => c.related_party);
 
   return (
     <div className="fade-in">
       <div className={styles.header}>
         <div className={styles.titleInfo}>
           <h1>عقود الإيجار والاستثمار</h1>
-          <p>تتبع عقود المستأجرين ومواعيد التجديد والقيم الإيجارية لكل أصل.</p>
+          <p>تتبع عقود المستأجرين ومواعيد التجديد والقيم الإيجارية لكل أصل. يُفحص كل عقد تلقائياً مقابل النظّار وأقاربهم المسجلين في ملف الوقف.</p>
         </div>
         <div className={styles.actions}>
           {canWrite && (
@@ -43,6 +44,7 @@ export default async function ContractsPage() {
               triggerLabel="تسجيل عقد +"
               fields={[
                 { name: "counterparty", label: "المستأجر / الطرف الثاني", required: true },
+                { name: "counterparty_id", label: "رقم هوية الطرف الثاني أو سجله التجاري (10 أرقام)" },
                 { name: "asset_id", label: "الأصل المستأجر", type: "select", options: (assets || []).map(a => ({ value: a.id, label: a.name })) },
                 { name: "start_date", label: "بداية العقد", type: "date", required: true },
                 { name: "end_date", label: "نهاية العقد", type: "date", required: true },
@@ -58,6 +60,7 @@ export default async function ContractsPage() {
           { label: "عقود نشطة", value: activeContracts.length, color: "#10B981" },
           { label: "تنتهي خلال 90 يوماً", value: expiringSoon.length, color: "#F59E0B" },
           { label: "إجمالي الإيجار السنوي", value: `${Math.round(totalRent).toLocaleString()} ر.س`, color: "#8561AD" },
+          { label: "عقود مع أطراف ذات علاقة", value: related.length, color: "#DC2626" },
         ].map(s => (
           <div key={s.label} className="glass-card" style={{ padding: "1rem 1.25rem", borderTop: `3px solid ${s.color}` }}>
             <div style={{ fontSize: "1.2rem", fontWeight: 800 }}>{s.value}</div>
@@ -78,7 +81,11 @@ export default async function ContractsPage() {
               return (
                 <tr key={c.id}>
                   <td><code className={styles.code}>{c.id.split("-")[0]}</code></td>
-                  <td><strong>{c.counterparty}</strong></td>
+                  <td>
+                    <strong>{c.counterparty}</strong>
+                    {c.counterparty_id && <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", direction: "ltr", textAlign: "right" }}>{c.counterparty_id}</div>}
+                    {c.related_party && <div style={{ marginTop: 4, background: "#FEF2F2", color: "#B42318", padding: "0.15rem 0.5rem", borderRadius: "6px", fontSize: "0.72rem", fontWeight: 700, display: "inline-block" }}>طرف ذو علاقة: {c.related_party_match} — التعاقد مع الناظر وأقاربه محظور، راجعه</div>}
+                  </td>
                   <td>{(c.assets as any)?.name || "—"}</td>
                   <td>{c.start_date ? new Date(c.start_date).toLocaleDateString("ar-SA") : "—"}</td>
                   <td style={{ color: expiring ? "#B45309" : undefined, fontWeight: expiring ? 700 : undefined }}>

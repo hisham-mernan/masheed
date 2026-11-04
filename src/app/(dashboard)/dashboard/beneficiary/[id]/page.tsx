@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import { RecordChecks, beneficiaryChecks } from "@/components/dashboard/RecordChecks";
+import { nowMs } from "@/lib/account";
 import styles from "../../assets/assets.module.css";
 
 const STATUS_AR: Record<string, string> = { active: "نشط", suspended: "موقوف", deceased: "متوفى" };
@@ -63,6 +65,9 @@ export default async function BeneficiaryDetailPage({ params }: { params: Promis
           { label: "مستحقات لم تُحوّل", value: totalPending.toLocaleString() + " ر.س" },
           { label: "رقم الهوية", value: ben.national_id || "غير مسجل" },
           { label: "التواصل", value: ben.contact_info || "—" },
+          { label: "الجنسية", value: ben.nationality || "—" },
+          { label: "فئة الاستحقاق", value: ben.beneficiary_class || "—" },
+          { label: "الآيبان", value: ben.iban || "—" },
         ].map((c) => (
           <div key={c.label} className="glass-card" style={{ padding: "1rem", textAlign: "center" }}>
             <div style={{ fontSize: "1.05rem", fontWeight: 700 }}>{c.value}</div>
@@ -70,6 +75,8 @@ export default async function BeneficiaryDetailPage({ params }: { params: Promis
           </div>
         ))}
       </div>
+
+      <RecordChecks checks={beneficiaryChecks(ben, nowMs())} />
 
       {ben.bank_details && (
         <div className="glass-card" style={{ padding: "1rem 1.5rem", marginBottom: "1.5rem", fontSize: "0.9rem" }}>

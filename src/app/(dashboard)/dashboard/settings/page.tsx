@@ -6,7 +6,7 @@ import WaqfProfileForm, { type WaqfProfile } from "@/components/dashboard/WaqfPr
 import AdminForm from "@/components/platform/AdminForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
 import { PageHead, Pill, s } from "@/components/platform/ui";
-import { addBankAccount, addNazir, closeBankAccount, endNazir } from "@/lib/waqf-profile-actions";
+import { addBankAccount, addNazir, addRelatedParty, closeBankAccount, endNazir, removeRelatedParty } from "@/lib/waqf-profile-actions";
 
 const ROLE_AR: Record<string, string> = { admin: "مدير الوقف", supervisor: "مشرف", auditor: "مراقب مالي", viewer: "قارئ فقط" };
 const TYPE_AR: Record<string, string> = { khairi: "خيري", ahli: "أهلي (ذري)", mushtarak: "مشترك" };
@@ -35,13 +35,14 @@ export default async function SettingsPage() {
   const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;
   const canEdit = profile?.role === "admin" || !!profile?.is_platform_admin;
 
-  const [{ data: waqf }, { data: nazirs }, { data: accounts }] = waqfId
+  const [{ data: waqf }, { data: nazirs }, { data: accounts }, { data: related }] = waqfId
     ? await Promise.all([
         supabase.from("waqfs").select("name, total_shares, type, size_tier, registration_number, gaw_registered_at, gaw_certificate_expires, deed_number, deed_date, deed_court, purposes, description").eq("id", waqfId).single(),
         supabase.from("waqf_nazirs").select("*").eq("waqf_id", waqfId).order("status").order("created_at"),
         supabase.from("waqf_bank_accounts").select("*").eq("waqf_id", waqfId).order("status").order("created_at"),
+        supabase.from("waqf_related_parties").select("id, full_name, id_number, relation, waqf_nazirs(full_name)").eq("waqf_id", waqfId).eq("status", "active").order("created_at"),
       ])
-    : [{ data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }];
 
   // Which profile-based GAW rules have the data they need (not a compliance verdict)
   const today = new Date(nowMs() + 3 * 3600_000).toISOString().slice(0, 10);
@@ -144,6 +145,39 @@ export default async function SettingsPage() {
                     { name: "term_ends", label: "نهاية مدة النظارة", type: "date", optional: true },
                     { name: "powers", label: "الصلاحيات", type: "textarea", optional: true },
                     { name: "fee_basis", label: "أجرة الناظر وأساسها", optional: true },
+                  ]} />
+                </div>
+              </details>
+            )}
+          </section>
+
+          <section className={s.panel}>
+            <h2>الأطراف ذات العلاقة</h2>
+            <p>أقارب النظّار حتى الدرجة الثانية والشركات المرتبطة بهم. يُقارن كل عقد جديد بهذه القائمة وبالنظّار، ويُعلَّم العقد عند التطابق.</p>
+            <div className={s.tableWrap}>
+              <table className={s.table}>
+                <thead><tr><th>الاسم</th><th>رقم الهوية أو السجل</th><th>الصلة</th>{canEdit && <th></th>}</tr></thead>
+                <tbody>
+                  {related?.length ? related.map((r) => (
+                    <tr key={r.id}>
+                      <td><b>{r.full_name}</b></td>
+                      <td className={s.num}>{r.id_number || "—"}</td>
+                      <td>{r.relation}{(r.waqf_nazirs as unknown as { full_name: string } | null)?.full_name ? <div className={s.muted}>للناظر {(r.waqf_nazirs as unknown as { full_name: string }).full_name}</div> : null}</td>
+                      {canEdit && <td><StatusButtons id={r.id} action={removeRelatedParty} options={[{ value: "removed", label: "إزالة", danger: true }]} /></td>}
+                    </tr>
+                  )) : <tr><td colSpan={canEdit ? 4 : 3} className={s.empty}>لم يُسجّل طرف ذو علاقة بعد.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {canEdit && (
+              <details style={{ marginTop: "1rem" }}>
+                <summary className={s.label} style={{ cursor: "pointer" }}>إضافة طرف ذي علاقة</summary>
+                <div style={{ marginTop: "1rem", maxWidth: 640 }}>
+                  <AdminForm action={addRelatedParty} submit="إضافة الطرف" fields={[
+                    { name: "full_name", label: "الاسم الكامل أو اسم الشركة" },
+                    { name: "id_number", label: "رقم الهوية أو السجل التجاري", optional: true, placeholder: "10 أرقام" },
+                    { name: "relation", label: "الصلة", placeholder: "مثال: ابن الناظر، شركة يملكها الناظر" },
+                    { name: "nazir_id", label: "الناظر المرتبط", type: "select", options: [["", "—"], ...activeNazirs.map((n) => [n.id, n.full_name] as [string, string])] },
                   ]} />
                 </div>
               </details>
