@@ -52,7 +52,7 @@ export async function saveWaqfProfile(_: FormState, fd: FormData): Promise<FormS
     deed_number: opt(fd, "deed_number", 60), deed_date: deedDate, deed_court: opt(fd, "deed_court", 120),
     purposes: opt(fd, "purposes", 4000), description: opt(fd, "description", 2000),
   }).eq("id", ctx.waqfId);
-  if (error) return { status: "error", message: "تعذّر حفظ ملف الوقف." };
+  if (error) return { status: "error", message: error.message.includes("total_below_assigned") ? "إجمالي الأسهم أقل من أسهم المستفيدين المسجلة. خفّض أسهم المستفيدين أولاً." : "تعذّر حفظ ملف الوقف." };
   revalidatePath("/dashboard", "layout");
   return done("حُفظ ملف الوقف");
 }

@@ -25,7 +25,7 @@ export default async function ContractsPage() {
 
   const now = new Date();
   const soon = new Date(now.getTime() + 90 * 86400000);
-  const activeContracts = (contracts || []).filter(c => c.status === "active");
+  const activeContracts = (contracts || []).filter(c => c.status === "active" && !(c.end_date && new Date(c.end_date) < now));
   const expiringSoon = activeContracts.filter(c => c.end_date && new Date(c.end_date) <= soon && new Date(c.end_date) >= now);
   const totalRent = activeContracts.reduce((s, c) => s + Number(c.annual_rent || 0), 0);
   const related = activeContracts.filter(c => c.related_party);
@@ -76,7 +76,8 @@ export default async function ContractsPage() {
           </thead>
           <tbody>
             {contracts && contracts.length > 0 ? contracts.map(c => {
-              const st = STATUS_AR[c.status] || STATUS_AR.active;
+              const lapsed = c.status === "active" && c.end_date && new Date(c.end_date) < now;
+              const st = lapsed ? { label: "انتهت مدته", color: "#B45309", bg: "#FFFBEB" } : STATUS_AR[c.status] || STATUS_AR.active;
               const expiring = c.status === "active" && c.end_date && new Date(c.end_date) <= soon && new Date(c.end_date) >= now;
               return (
                 <tr key={c.id}>

@@ -44,7 +44,8 @@ export default async function DistributionDetailPage({ params }: { params: Promi
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "1rem", marginBottom: "1.5rem" }}>
         {[
-          { label: "المبلغ الإجمالي", value: Number(dist.total_amount).toLocaleString() + " ر.س" },
+          { label: "المبلغ المطلوب", value: Number(dist.total_amount).toLocaleString() + " ر.س" },
+          ...(dist.unallocated_amount != null ? [{ label: "بقي في الريع المتاح", value: Number(dist.unallocated_amount).toLocaleString() + " ر.س" }] : []),
           { label: "عدد المستفيدين", value: (payouts?.length || 0).toLocaleString("ar-SA") },
           { label: "تم تحويله لمحافظ", value: transferred.toLocaleString("ar-SA") },
           { label: "مجموع الأنصبة", value: totalPaid.toLocaleString() + " ر.س" },

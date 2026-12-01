@@ -15,8 +15,9 @@ export default async function AddTransactionPage({ searchParams }: { searchParam
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
-  const [{ data: assets }, { data: accounts }] = await Promise.all([
+  const [{ data: assets }, { data: budgets }, { data: accounts }] = await Promise.all([
     scopeQuery(supabase.from("assets").select("id, name"), scope).order("name"),
+    scopeQuery(supabase.from("budgets").select("id, name, period"), scope).eq("status", "active").order("created_at", { ascending: false }),
     scopeQuery(supabase.from("waqf_bank_accounts").select("id, bank_name, iban, purpose"), scope).eq("status", "active").order("created_at"),
   ]);
   const today = new Date(nowMs() + 3 * 3600_000).toISOString().slice(0, 10);
@@ -92,6 +93,14 @@ export default async function AddTransactionPage({ searchParams }: { searchParam
               لا يوجد حساب بنكي مسجّل للوقف. <Link href="/dashboard/settings" style={{ color: "inherit", fontWeight: 700 }}>أضفه من ملف الوقف</Link> لتُربط المعاملات به.
             </p>
           )}
+
+          <label style={col}>
+            <span style={label}>بند الميزانية <small style={{ color: "var(--text-muted)", fontWeight: 500 }}>(للمصروفات)</small></span>
+            <select name="budget_id" style={field}>
+              <option value="">— بدون ميزانية —</option>
+              {budgets?.map((b) => <option key={b.id} value={b.id}>{b.name}{b.period ? ` · ${b.period}` : ""}</option>)}
+            </select>
+          </label>
 
           <label style={col}>
             <span style={label}>الأصل المرتبط <small style={{ color: "var(--text-muted)", fontWeight: 500 }}>(اختياري)</small></span>

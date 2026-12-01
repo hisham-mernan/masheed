@@ -19,9 +19,9 @@ const REPORT_META: Record<string, { title: string; titleEn: string }> = {
 const PERIOD_DAYS: Record<string, number | null> = { month: 30, quarter: 90, year: 365, all: null };
 const PERIOD_LABEL: Record<string, string> = { month: "آخر 30 يوماً", quarter: "آخر 3 أشهر", year: "آخر 12 شهراً", all: "كل الفترات منذ الإنشاء" };
 
-const CAT_MAP: Record<string, string> = { real_estate: "عقاري", investment: "استثماري", cash: "نقد", other: "أخرى" };
+const CAT_MAP: Record<string, string> = { real_estate: "عقاري", agricultural: "زراعي", investment: "استثماري", cash: "نقد", other: "أخرى" };
 const TX_TYPE: Record<string, string> = { income: "إيراد (ريع)", expense: "مصروف", distribution: "توزيع للمستفيدين" };
-const TASK_STATUS: Record<string, string> = { open: "مفتوحة", in_progress: "قيد التنفيذ", done: "منجزة", completed: "منجزة" };
+const TASK_STATUS: Record<string, string> = { open: "مفتوحة", done: "منجزة", cancelled: "ملغاة" };
 const PRIORITY_AR: Record<string, string> = { urgent: "عاجل", in_progress: "جاري", scheduled: "مجدول" };
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -47,7 +47,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   if (scope && scope !== "all") waqfName = waqfs?.find(w => w.id === scope)?.name || waqfName;
   else if (!scope && profile?.waqf_id) waqfName = waqfs?.find(w => w.id === profile.waqf_id)?.name || "الوقف";
   const issuerName = profile?.full_name || "مستخدم النظام";
-  const roleAr: Record<string, string> = { admin: "مدير النظام", supervisor: "مشرف", viewer: "مطالع" };
+  const roleAr: Record<string, string> = { admin: "مدير النظام", supervisor: "مشرف", auditor: "مراقب مالي", viewer: "مطالع" };
   const issuerRole = roleAr[profile?.role || ""] || profile?.role || "";
   const issuedAt = new Date();
 
@@ -58,10 +58,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
     scopeQuery(supabase.from("assets").select("id, name, category, valuation, status, location"), scope),
     inPeriod(scopeQuery(supabase.from("transactions").select("id, amount, type, description, transaction_date, is_yield, assets(name)"), scope), "transaction_date").order("transaction_date", { ascending: false }),
     type === "beneficiaries" || type === "overview" || type === "zakat"
-      ? scopeQuery(supabase.from("beneficiaries").select("id, name, national_id, shares_owned, wallet_balance"), scope)
+      ? scopeQuery(supabase.from("beneficiaries").select("id, waqf_id, name, national_id, shares_owned, wallet_balance"), scope)
       : Promise.resolve({ data: null as any[] | null }),
     type === "beneficiaries" || type === "overview"
-      ? inPeriod(scopeQuery(supabase.from("distributions").select("id, total_amount, status, distribution_date"), scope), "distribution_date").order("distribution_date", { ascending: false })
+      ? inPeriod(scopeQuery(supabase.from("distributions").select("id, total_amount, paid_amount, status, distribution_date"), scope), "distribution_date").order("distribution_date", { ascending: false })
       : Promise.resolve({ data: null as any[] | null }),
     type === "maintenance" || type === "overview"
       ? scopeQuery(supabase.from("maintenance_tasks").select("id, title, status, priority, due_date, created_at, assets(name)"), scope).order("created_at", { ascending: false })
@@ -74,7 +74,10 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const totalDist = tx.filter(t => t.type === "distribution").reduce((s, t) => s + Number(t.amount || 0), 0);
   const totalValuation = (assets || []).reduce((s, a) => s + Number(a.valuation || 0), 0);
   const totalWallets = (beneficiaries || []).reduce((s, b) => s + Number(b.wallet_balance || 0), 0);
-  const totalShares = (waqfs || []).reduce((s, w) => s + Number(w.total_shares || 0), 0);
+  // Shares are per waqf: each beneficiary's percentage uses its own waqf's total
+  const sharesOf = new Map((waqfs || []).map((w) => [w.id, Number(w.total_shares || 0)]));
+  const inScope = scope && scope !== "all" ? [scope] : !scope && profile?.waqf_id ? [profile.waqf_id] : (waqfs || []).map((w) => w.id);
+  const totalShares = inScope.reduce((s, id) => s + (sharesOf.get(id) || 0), 0);
 
   // Monthly series (last 12 buckets within period or all)
   const now = new Date();
@@ -101,15 +104,16 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
 
   // Zakat
   const zakatableAssets = (assets || []).filter(a => a.category === "cash" || a.category === "investment");
-  const zakatBase = zakatableAssets.reduce((s, a) => s + Number(a.valuation || 0), 0) + totalWallets;
+  // Beneficiaries' wallet balances belong to them, not to the waqf, so they are not in the base
+  const zakatBase = zakatableAssets.reduce((s, a) => s + Number(a.valuation || 0), 0);
   const zakatDue = zakatBase * 0.025;
 
   const openTasks = (tasks || []).filter(t => t.status === "open");
-  const doneTasks = (tasks || []).filter(t => t.status === "done" || t.status === "completed");
+  const doneTasks = (tasks || []).filter(t => t.status === "done");
   const overdueTasks = openTasks.filter(t => t.due_date && new Date(t.due_date) < now);
 
   const dists: any[] = distributions || [];
-  const distTotal = dists.reduce((s, d) => s + Number(d.total_amount || 0), 0);
+  const distTotal = dists.reduce((s, d) => s + Number(d.paid_amount ?? d.total_amount ?? 0), 0);
 
   return (
     <div className="fade-in">
@@ -274,7 +278,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
                         <td><strong>{b.name}</strong></td>
                         <td>{b.national_id || "—"}</td>
                         <td>{fmt(Number(b.shares_owned || 0))}</td>
-                        <td>{totalShares > 0 ? ((Number(b.shares_owned || 0) / totalShares) * 100).toFixed(2) : "0.00"}%</td>
+                        <td>{(sharesOf.get(b.waqf_id) || 0) > 0 ? ((Number(b.shares_owned || 0) / (sharesOf.get(b.waqf_id) || 1)) * 100).toFixed(2) : "0.00"}%</td>
                         <td>{fmt(Number(b.wallet_balance || 0))}</td>
                       </tr>
                     ))}
@@ -294,7 +298,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
                         <td>{fmtDate(d.distribution_date)}</td>
                         <td>{d.id.split("-")[0]}</td>
                         <td>{d.status === "completed" || d.status === "done" ? "منفذة" : d.status === "pending" ? "معلقة" : d.status}</td>
-                        <td>{fmt(Number(d.total_amount || 0))}</td>
+                        <td>{fmt(Number(d.paid_amount ?? d.total_amount ?? 0))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -349,7 +353,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
               <Stat label="الوعاء الزكوي التقديري" value={fmt(zakatBase)} suffix="ر.س" color="#0D9488" />
               <Stat label="الزكاة المستحقة (2.5%)" value={fmt(zakatDue)} suffix="ر.س" color="#8561AD" />
               <Stat label="أصول نقدية واستثمارية" value={String(zakatableAssets.length)} suffix="أصل" color="#3B82F6" />
-              <Stat label="أرصدة محافظ المستفيدين" value={fmt(totalWallets)} suffix="ر.س" color="#F59E0B" />
+              <Stat label="أرصدة المستفيدين (خارج الوعاء)" value={fmt(totalWallets)} suffix="ر.س" color="#F59E0B" />
             </div>
             <div className={styles.section}>
               <div className={styles.sectionTitle}>مكونات الوعاء الزكوي <span className="en">Zakat Base Components</span></div>
@@ -364,12 +368,6 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
                       <td>{fmt(Number(a.valuation || 0))}</td>
                     </tr>
                   ))}
-                  <tr>
-                    <td>{zakatableAssets.length + 1}</td>
-                    <td><strong>أرصدة محافظ المستفيدين</strong></td>
-                    <td>نقد</td>
-                    <td>{fmt(totalWallets)}</td>
-                  </tr>
                 </tbody>
                 <tfoot>
                   <tr className={styles.tfoot}><td colSpan={3}>إجمالي الوعاء</td><td>{fmt(zakatBase)}</td></tr>

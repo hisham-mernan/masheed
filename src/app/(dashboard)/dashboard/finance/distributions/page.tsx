@@ -13,7 +13,8 @@ export default async function FinanceDistributionsPage() {
     supabase.from("distributions").select("*, waqfs(name)"), scope
   ).order("distribution_date", { ascending: false });
 
-  const total = (distributions || []).reduce((s, d) => s + Number(d.total_amount || 0), 0);
+  // Paid amount where recorded; older distributions only have the requested amount
+  const total = (distributions || []).reduce((s, d) => s + Number(d.paid_amount ?? d.total_amount ?? 0), 0);
 
   return (
     <div className="fade-in">
@@ -49,7 +50,7 @@ export default async function FinanceDistributionsPage() {
                 <td>{(d.waqfs as any)?.name || "—"}</td>
                 <td>{new Date(d.distribution_date).toLocaleDateString("ar-SA")}</td>
                 <td>{d.status === "completed" || d.status === "done" ? "✅ منفذة" : d.status === "pending" ? "⏳ معلقة" : d.status}</td>
-                <td style={{ fontWeight: 700 }}>{Number(d.total_amount).toLocaleString()} ر.س</td>
+                <td style={{ fontWeight: 700 }}>{Number(d.paid_amount ?? d.total_amount).toLocaleString()} ر.س{Number(d.unallocated_amount || 0) > 0 && <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 500 }}>من {Number(d.total_amount).toLocaleString()} مطلوبة، والباقي في الريع المتاح</div>}</td>
                 <td><Link href={`/dashboard/beneficiary/distributions/${d.id}`} style={{ color: "#8561AD", textDecoration: "none", fontSize: "0.82rem", fontWeight: 700 }}>التفاصيل ←</Link></td>
               </tr>
             )) : (

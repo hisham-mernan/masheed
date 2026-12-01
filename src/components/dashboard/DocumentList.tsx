@@ -17,14 +17,12 @@ export default function DocumentList({ documents, isAdmin }: { documents: any[];
 
   function openFile(doc: any) {
     if (!doc.file_data) return;
-    const win = window.open();
-    if (win) {
-      if (doc.file_data.startsWith("data:image")) {
-        win.document.write(`<img src="${doc.file_data}" style="max-width:100%"/>`);
-      } else {
-        win.location.href = doc.file_data;
-      }
-    }
+    const [head, b64] = String(doc.file_data).split(",", 2);
+    const type = head.match(/^data:([^;]+)/)?.[1] || "application/octet-stream";
+    const bytes = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type }));
+    window.open(url, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
   if (!documents.length) {

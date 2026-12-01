@@ -3,7 +3,7 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import styles from "../assets/assets.module.css";
 
 const MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
-const CAT_AR: Record<string, string> = { real_estate: "عقاري", investment: "استثماري", cash: "نقد", other: "أخرى" };
+const CAT_AR: Record<string, string> = { real_estate: "عقاري", agricultural: "زراعي", investment: "استثماري", cash: "نقد", other: "أخرى" };
 
 export default async function AnalyticsPage() {
   const supabase = await createClient();
@@ -47,11 +47,13 @@ export default async function AnalyticsPage() {
 
   // مؤشرات
   const totalIncome = (transactions || []).filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount), 0);
-  const totalExpense = (transactions || []).filter(t => t.type !== "income").reduce((s, t) => s + Number(t.amount), 0);
+  // Operating expenses only: distributions to beneficiaries are not a running cost
+  const totalExpense = (transactions || []).filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
   const efficiency = totalIncome > 0 ? Math.max(0, 100 - (totalExpense / totalIncome) * 100) : null;
   const openTasks = (tasks || []).filter(t => t.status === "open").length;
-  const doneTasks = (tasks || []).filter(t => t.status !== "open").length;
-  const taskRate = tasks && tasks.length > 0 ? Math.round((doneTasks / tasks.length) * 100) : null;
+  const doneTasks = (tasks || []).filter(t => t.status === "done").length;
+  const countedTasks = (tasks || []).filter(t => t.status !== "cancelled").length;
+  const taskRate = countedTasks > 0 ? Math.round((doneTasks / countedTasks) * 100) : null;
   const invVal = (investments || []).filter(i => i.status === "active").reduce((s, i) => s + Number(i.valuation || 0), 0);
   const wallets = (beneficiaries || []).reduce((s, b) => s + Number(b.wallet_balance || 0), 0);
 

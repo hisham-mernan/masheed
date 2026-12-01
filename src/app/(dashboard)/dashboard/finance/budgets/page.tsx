@@ -13,11 +13,14 @@ export default async function BudgetsPage() {
 
   const [{ data: budgets }, { data: expenses }] = await Promise.all([
     scopeQuery(supabase.from("budgets").select("*, waqfs(name)"), scope).order("created_at", { ascending: false }),
-    scopeQuery(supabase.from("transactions").select("amount").eq("type", "expense"), scope),
+    scopeQuery(supabase.from("transactions").select("amount, budget_id").eq("type", "expense"), scope),
   ]);
 
-  // المصروف الفعلي موزع بالتساوي كنسبة تقديرية على الميزانيات النشطة (حتى يُربط بند المصروف بالميزانية)
-  const totalSpent = (expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+  // Real spending: expenses charged to each budget line when they were recorded
+  const spentBy = new Map<string, number>();
+  (expenses || []).forEach((e) => { if (e.budget_id) spentBy.set(e.budget_id, (spentBy.get(e.budget_id) || 0) + Number(e.amount || 0)); });
+  const totalSpent = [...spentBy.values()].reduce((s, v) => s + v, 0);
+  const unassigned = (expenses || []).filter((e) => !e.budget_id).reduce((s, e) => s + Number(e.amount || 0), 0);
   const activeBudgets = (budgets || []).filter(b => b.status === "active");
   const totalAllocated = activeBudgets.reduce((s, b) => s + Number(b.allocated || 0), 0);
 
@@ -46,7 +49,8 @@ export default async function BudgetsPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "1rem", marginTop: "1.5rem" }}>
         {[
           { label: "إجمالي المعتمد", value: `${Math.round(totalAllocated).toLocaleString()} ر.س`, color: "#8561AD" },
-          { label: "إجمالي المصروف الفعلي", value: `${Math.round(totalSpent).toLocaleString()} ر.س`, color: "#EF4444" },
+          { label: "المصروف على الميزانيات", value: `${Math.round(totalSpent).toLocaleString()} ر.س`, color: "#EF4444" },
+          { label: "مصروفات غير مربوطة بميزانية", value: `${Math.round(unassigned).toLocaleString()} ر.س`, color: "#64748B" },
           { label: "ميزانيات نشطة", value: activeBudgets.length, color: "#10B981" },
         ].map(s => (
           <div key={s.label} className="glass-card" style={{ padding: "1rem 1.25rem", borderTop: `3px solid ${s.color}` }}>
@@ -59,8 +63,7 @@ export default async function BudgetsPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "1.25rem", marginTop: "1.5rem" }}>
         {budgets && budgets.length > 0 ? budgets.map(b => {
           const alloc = Number(b.allocated || 0);
-          // تقدير المصروف على هذه الميزانية بنسبة حجمها من إجمالي المعتمد
-          const est = totalAllocated > 0 && b.status === "active" ? totalSpent * (alloc / totalAllocated) : 0;
+          const est = spentBy.get(b.id) || 0;
           const pct = alloc > 0 ? Math.min((est / alloc) * 100, 100) : 0;
           const over = est > alloc;
           return (
@@ -75,7 +78,7 @@ export default async function BudgetsPage() {
                 </span>
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.82rem", marginBottom: "0.35rem" }}>
-                <span style={{ color: "var(--text-muted)" }}>المصروف التقديري: <strong style={{ color: over ? "#DC2626" : "#1E293B" }}>{Math.round(est).toLocaleString()}</strong></span>
+                <span style={{ color: "var(--text-muted)" }}>المصروف الفعلي: <strong style={{ color: over ? "#DC2626" : "#1E293B" }}>{Math.round(est).toLocaleString()}</strong></span>
                 <span style={{ color: "var(--text-muted)" }}>المعتمد: <strong style={{ color: "#1E293B" }}>{alloc.toLocaleString()}</strong></span>
               </div>
               <div style={{ background: "#F1F5F9", borderRadius: "8px", height: "10px", overflow: "hidden" }}>

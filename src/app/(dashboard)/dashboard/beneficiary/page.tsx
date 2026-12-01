@@ -133,7 +133,8 @@ export default async function BeneficiaryPage() {
             <tbody>
               {beneficiaries && beneficiaries.length > 0 ? (
                 beneficiaries.map((b) => {
-                  const percentage = totalShares > 0 ? ((Number(b.shares_owned) / Number(totalShares)) * 100).toFixed(2) : "0.00";
+                  const own = waqf ? Number(totalShares) : Number(allWaqfs?.find((w) => w.id === b.waqf_id)?.total_shares || 0);
+                  const percentage = own > 0 ? ((Number(b.shares_owned) / own) * 100).toFixed(2) : "0.00";
                   return (
                     <tr key={b.id}>
                       <td>

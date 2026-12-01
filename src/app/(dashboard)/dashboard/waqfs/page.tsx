@@ -14,28 +14,13 @@ export default async function WaqfsPage() {
 
   const { data: waqfs } = await supabase.from("waqfs").select("id, name, type, total_shares, created_at").order("created_at");
 
-  // Aggregates per waqf
-  const { data: assets } = await supabase.from("assets").select("waqf_id, valuation");
-  const { data: txs } = await supabase.from("transactions").select("waqf_id, amount, type");
-  const { data: bens } = await supabase.from("beneficiaries").select("waqf_id, status");
-
-  const agg = new Map<string, { assets: number; income: number; dist: number; bens: number }>();
-  assets?.forEach(a => {
-    const m = agg.get(a.waqf_id) || { assets: 0, income: 0, dist: 0, bens: 0 };
-    m.assets += Number(a.valuation || 0);
-    agg.set(a.waqf_id, m);
-  });
-  txs?.forEach(t => {
-    const m = agg.get(t.waqf_id) || { assets: 0, income: 0, dist: 0, bens: 0 };
-    if (t.type === "income") m.income += Number(t.amount);
-    if (t.type === "distribution") m.dist += Number(t.amount);
-    agg.set(t.waqf_id, m);
-  });
-  bens?.forEach(b => {
-    const m = agg.get(b.waqf_id) || { assets: 0, income: 0, dist: 0, bens: 0 };
-    if (b.status === "active") m.bens++;
-    agg.set(b.waqf_id, m);
-  });
+  // Totals per waqf, summed in the database so no row limit cuts them short
+  const { data: totals } = await supabase.rpc("platform_waqf_totals");
+  const agg = new Map<string, { assets: number; income: number; dist: number; bens: number }>(
+    ((totals as { waqf_id: string; assets_value: number; income: number; distributed: number; active_beneficiaries: number }[]) || []).map((t) => [
+      t.waqf_id, { assets: Number(t.assets_value), income: Number(t.income), dist: Number(t.distributed), bens: Number(t.active_beneficiaries) },
+    ])
+  );
 
   return (
     <div className="fade-in">

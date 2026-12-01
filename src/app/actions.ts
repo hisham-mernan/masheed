@@ -118,7 +118,7 @@ export async function addBeneficiary(formData: FormData) {
     wallet_balance: 0
   });
 
-  if (error) return { error: error.message };
+  if (error) return { error: error.message.includes("shares_exceed_total") ? "مجموع أسهم المستفيدين سيتجاوز إجمالي أسهم الوقف. عدّل الأسهم أو إجمالي أسهم الوقف في ملف الوقف." : error.message };
 
   revalidatePath("/dashboard/beneficiary");
   return { success: true };
@@ -205,6 +205,7 @@ export async function addTransaction(formData: FormData) {
   const description = formData.get("description") as string;
   const assetId = formData.get("asset_id") as string;
   const bankAccountId = (formData.get("bank_account_id") as string) || null;
+  const budgetId = type === "expense" ? ((formData.get("budget_id") as string) || null) : null;
   const CATEGORIES: Record<string, string[]> = {
     income: ["rent", "dividend", "donation", "other_income"],
     expense: ["maintenance", "operations", "fees", "nazir_fee", "other_expense"],
@@ -217,6 +218,10 @@ export async function addTransaction(formData: FormData) {
   const date = optDate(formData, "transaction_date");
   if (date && date > new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10)) {
     redirect("/dashboard/finance/add?error=" + encodeURIComponent("لا يمكن تسجيل معاملة بتاريخ مستقبلي"));
+  }
+  if (budgetId) {
+    const { data: bud } = await supabase.from("budgets").select("id").eq("id", budgetId).eq("waqf_id", txWaqfId).eq("status", "active").maybeSingle();
+    if (!bud) redirect("/dashboard/finance/add?error=" + encodeURIComponent("بند الميزانية غير صالح لهذا الوقف"));
   }
   // The account must be one of this waqf's active accounts
   if (bankAccountId) {
@@ -235,6 +240,7 @@ export async function addTransaction(formData: FormData) {
     category,
     reference_no: optText(formData, "reference_no", 60),
     bank_account_id: bankAccountId,
+    budget_id: budgetId,
     ...(date ? { transaction_date: date } : {}),
   });
 
@@ -373,7 +379,7 @@ export async function updateBeneficiary(formData: FormData) {
     status: formData.get("status") as string,
   }).eq("id", id).eq("waqf_id", ctx.writeWaqfId);
 
-  if (error) return { error: error.message };
+  if (error) return { error: error.message.includes("shares_exceed_total") ? "مجموع أسهم المستفيدين سيتجاوز إجمالي أسهم الوقف. عدّل الأسهم أو إجمالي أسهم الوقف في ملف الوقف." : error.message };
   revalidatePath("/dashboard/beneficiary");
   return { success: true };
 }
@@ -747,7 +753,13 @@ export async function setContractStatus(id: string, status: "active" | "expired"
   const supabase = await createClient();
   const ctx = await requireWrite(supabase);
   if ("error" in ctx) return { error: ctx.error };
-  const { error } = await supabase.from("contracts").update({ status }).eq("id", id);
+  // An ended contract is renewed by recording a new one with its own dates
+  if (status === "active") {
+    const { data: c } = await supabase.from("contracts").select("end_date").eq("id", id).eq("waqf_id", ctx.writeWaqfId).single();
+    if (c?.end_date && c.end_date < new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10))
+      return { error: "انتهت مدة العقد. سجّل عقداً جديداً بتواريخه للتجديد." };
+  }
+  const { error } = await supabase.from("contracts").update({ status }).eq("id", id).eq("waqf_id", ctx.writeWaqfId);
   if (error) return { error: error.message };
   revalidatePath("/dashboard/contracts");
   return { success: true };
@@ -897,8 +909,8 @@ export async function askAssistant(query: string): Promise<{ reply: string }> {
 
   let reply = "";
   if (/زكاة|زكاه/.test(q)) {
-    const zakatable = (assets || []).filter(a => a.category === "cash" || a.category === "investment").reduce((s, a) => s + Number(a.valuation || 0), 0) + wallets;
-    reply = `حسبة استرشادية من بياناتك الفعلية: الوعاء الزكوي التقديري (نقد + استثماري + أرصدة محافظ) = ${fmtN(zakatable)} ر.س، والزكاة بواقع 2.5٪ ≈ ${fmtN(zakatable * 0.025)} ر.س. تنبيه: زكاة الأوقاف لها أحكام خاصة — أنصحك بإصدار "تقرير الزكاة" من مركز التقارير وعرضه على مستشار شرعي من صفحة الاستشارات للاعتماد.`;
+    const zakatable = (assets || []).filter(a => a.category === "cash" || a.category === "investment").reduce((s, a) => s + Number(a.valuation || 0), 0);
+    reply = `حسبة استرشادية من بياناتك الفعلية: الوعاء الزكوي التقديري (الأصول النقدية والاستثمارية، دون أرصدة المستفيدين لأنها ملك لهم) = ${fmtN(zakatable)} ر.س، والزكاة بواقع 2.5٪ ≈ ${fmtN(zakatable * 0.025)} ر.س. تنبيه: زكاة الأوقاف لها أحكام خاصة — أنصحك بإصدار "تقرير الزكاة" من مركز التقارير وعرضه على مستشار شرعي من صفحة الاستشارات للاعتماد.`;
   } else if (/ريع|توزيع|مستفيد/.test(q)) {
     reply = `وضع الريع الحالي: إجمالي الإيرادات المسجلة ${fmtN(income)} ر.س، منها ريع قابل للتوزيع ${fmtN(yieldSum)} ر.س، وأرصدة محافظ المستفيدين الحالية ${fmtN(wallets)} ر.س. تقدر تبدأ توزيعة جديدة من صفحة المستفيدين — وهتمر على مركز الاعتمادات (Maker–Checker) قبل التنفيذ.`;
   } else if (/صيانة|مهام|مهمه/.test(q)) {
