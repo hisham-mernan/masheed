@@ -3,8 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveDocument } from "@/app/actions";
+import { createClient } from "@/lib/supabase/client";
 
-export default function DocumentUploadForm({ assets }: { assets: { id: string; name: string }[] }) {
+const MAX = 10 * 1024 * 1024;
+const TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"];
+
+export default function DocumentUploadForm({ assets, waqfId }: { assets: { id: string; name: string }[]; waqfId: string | null }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
@@ -20,13 +24,35 @@ export default function DocumentUploadForm({ assets }: { assets: { id: string; n
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
+    const form = e.currentTarget;
+    const fd = new FormData(form);
+    const file = fd.get("file") as File | null;
+    fd.delete("file");
     setError("");
-    const res = await saveDocument(new FormData(e.currentTarget));
+    if (file && file.size > 0) {
+      if (!waqfId) return setError("اختر وقفاً محدداً من المبدّل أولاً");
+      if (file.size > MAX) return setError("حجم الملف يتجاوز 10MB");
+      if (!TYPES.includes(file.type)) return setError("الملف يجب أن يكون PDF أو صورة");
+      setLoading(true);
+      // <waqf>/<random>/<safe name>: the original name is kept on the record
+      const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80) || "file";
+      const path = `${waqfId}/${crypto.randomUUID()}/${safe}`;
+      const { error: upErr } = await createClient().storage.from("waqf-docs").upload(path, file, { contentType: file.type });
+      if (upErr) {
+        setLoading(false);
+        return setError("تعذّر رفع الملف");
+      }
+      fd.set("storage_path", path);
+      fd.set("file_name", file.name.slice(0, 200));
+      fd.set("file_size", String(file.size));
+      fd.set("mime_type", file.type);
+    }
+    setLoading(true);
+    const res = await saveDocument(fd);
     setLoading(false);
     if (res?.error) setError(res.error);
     else {
-      (e.target as HTMLFormElement).reset();
+      form.reset();
       setFileName("");
       router.refresh();
     }
@@ -65,7 +91,7 @@ export default function DocumentUploadForm({ assets }: { assets: { id: string; n
           </select>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-          <label style={{ fontWeight: 600, fontSize: "0.9rem" }}>ملف المسح (صورة/PDF، حتى 2MB)</label>
+          <label style={{ fontWeight: 600, fontSize: "0.9rem" }}>ملف المسح (صورة/PDF، حتى 10MB)</label>
           <input
             type="file"
             name="file"

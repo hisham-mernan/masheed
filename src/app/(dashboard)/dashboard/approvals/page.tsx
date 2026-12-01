@@ -59,6 +59,7 @@ export default async function ApprovalsPage() {
           {r.executor && (
             <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
               نفّذه {(r.executor as any)?.full_name}
+              {r.result?.transfer_ref ? ` — حوالة ${r.result.transfer_ref} بتاريخ ${r.result.transferred_on}، ${Number(r.result.total || 0).toLocaleString()} ر.س` : ""}
             </div>
           )}
         </td>
@@ -71,6 +72,7 @@ export default async function ApprovalsPage() {
             status={r.status}
             isMine={r.created_by === user?.id}
             canWrite={canWrite}
+            type={r.type}
           />
         </td>
       </tr>

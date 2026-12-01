@@ -20,7 +20,7 @@ export default async function DistributionDetailPage({ params }: { params: Promi
 
   const { data: payouts } = await supabase
     .from("distribution_payouts")
-    .select("id, amount, shares_at_time, status, beneficiaries(id, name, status)")
+    .select("id, amount, shares_at_time, status, transfer_ref, transferred_on, beneficiaries(id, name, status)")
     .eq("distribution_id", id)
     .order("amount", { ascending: false });
 
@@ -78,6 +78,7 @@ export default async function DistributionDetailPage({ params }: { params: Promi
                     <span className={`${styles.status} ${p.status === "transferred" ? styles.active : ""}`}>
                       {PAYOUT_AR[p.status] || p.status}
                     </span>
+                    {p.transfer_ref && <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: 4 }}>حوالة {p.transfer_ref} · {p.transferred_on}</div>}
                   </td>
                 </tr>
               ))}

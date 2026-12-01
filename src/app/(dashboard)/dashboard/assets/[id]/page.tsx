@@ -34,7 +34,7 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
   const [txs, tasks, docs] = await Promise.all([
     supabase.from("transactions").select("*").eq("asset_id", id).order("transaction_date", { ascending: false }),
     supabase.from("maintenance_tasks").select("id, title, priority, status, due_date, created_at").eq("asset_id", id).order("created_at", { ascending: false }),
-    supabase.from("documents").select("id, title, doc_type, doc_date, created_at").eq("asset_id", id).order("created_at", { ascending: false }),
+    supabase.from("documents").select("id, title, doc_type, doc_date, created_at").eq("asset_id", id).eq("status", "active").order("created_at", { ascending: false }),
   ]);
 
   const income = txs.data?.filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount), 0) || 0;

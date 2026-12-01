@@ -72,7 +72,7 @@ export default async function ComplianceRulesPage({ searchParams }: { searchPara
 
   const [c, { data: docs }] = await Promise.all([
     loadCompliance(supabase, waqfId, nowMs()),
-    supabase.from("documents").select("id, title").eq("waqf_id", waqfId).order("created_at", { ascending: false }).limit(200),
+    supabase.from("documents").select("id, title").eq("waqf_id", waqfId).eq("status", "active").order("created_at", { ascending: false }).limit(200),
   ]);
   if (!c) return <div className={`${s.alert} ${s.alertErr}`}>تعذّر تحميل بيانات الوقف.</div>;
 

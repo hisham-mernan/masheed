@@ -170,13 +170,20 @@ export async function decideApproval(requestId: string, decision: "approved" | "
 }
 
 /** تنفيذ طلب معتمد (توزيع أو تسوية) */
-export async function executeApproval(requestId: string) {
+export async function executeApproval(requestId: string, transfer?: { ref: string; date: string }) {
   const supabase = await createClient();
   const { user, profile } = await getProfile(supabase);
   if (!user || !profile) return { error: "غير مصرح لك" };
 
-  const { data, error } = await supabase.rpc("execute_approval", { p_id: requestId });
-  if (error) return { error: error.message };
+  const { data, error } = await supabase.rpc("execute_approval", {
+    p_id: requestId,
+    p_transfer_ref: transfer?.ref ?? null,
+    p_transfer_date: transfer && /^\d{4}-\d{2}-\d{2}$/.test(transfer.date) ? transfer.date : null,
+  });
+  if (error) {
+    const m = error.message;
+    return { error: m.includes("transfer_ref_required") ? "اكتب رقم الحوالة البنكية" : m.includes("transfer_date_invalid") ? "تاريخ الحوالة غير صحيح (لا مستقبلي ولا قبل الاعتماد بأكثر من 30 يوماً)" : m.includes("nothing_to_settle") ? "لا مستحقات غير محوّلة" : m };
+  }
 
   revalidatePath("/dashboard/approvals");
   revalidatePath("/dashboard/beneficiary");
@@ -357,7 +364,7 @@ export async function deleteAsset(id: string) {
   let q = supabase.from("assets").delete().eq("id", id);
   if (!profile.is_platform_admin) q = q.eq("waqf_id", profile.waqf_id);
   const { error } = await q;
-  if (error) return { error: error.message };
+  if (error) return { error: error.message.includes("has_records") ? "لهذا الأصل معاملات أو مستندات أو عقود أو مهام، فلا يُحذف: السجلات تُحفظ 10 سنوات. غيّر حالته (مثلاً: مباع) بدلاً من حذفه." : "تعذّر الحذف" };
   revalidatePath("/dashboard/assets");
   return { success: true };
 }
@@ -454,45 +461,61 @@ export async function saveDocument(formData: FormData) {
   const ctx = await requireWrite(supabase);
   if ("error" in ctx) return { error: ctx.error };
 
-  const file = formData.get("file") as File | null;
-  let fileName: string | null = null;
-  let fileData: string | null = null;
-  if (file && file.size > 0) {
-    if (file.size > 2 * 1024 * 1024) return { error: "حجم الملف يتجاوز 2MB" };
-    fileName = file.name;
-    const buf = Buffer.from(await file.arrayBuffer());
-    fileData = `data:${file.type || "application/octet-stream"};base64,` + buf.toString("base64");
-  }
+  // The browser uploaded the file to the private bucket under <waqf>/; the database checks it is there
+  const storagePath = (formData.get("storage_path") as string) || null;
+  if (storagePath && !storagePath.startsWith(`${ctx.writeWaqfId}/`)) return { error: "مسار الملف لا يخص هذا الوقف" };
+  const title = String(formData.get("title") || "").trim();
+  if (title.length < 2) return { error: "اكتب عنوان المستند" };
 
   const { error } = await supabase.from("documents").insert({
     waqf_id: ctx.writeWaqfId,
     asset_id: (formData.get("asset_id") as string) || null,
     doc_type: formData.get("doc_type") as string,
-    title: formData.get("title") as string,
+    title,
     reference_no: formData.get("reference_no") as string,
     doc_date: formData.get("doc_date") as string,
     conditions_text: formData.get("conditions_text") as string,
-    file_name: fileName,
-    file_data: fileData,
+    file_name: storagePath ? String(formData.get("file_name") || "").slice(0, 200) || null : null,
+    storage_path: storagePath,
+    file_size: storagePath ? Number(formData.get("file_size")) || null : null,
+    mime_type: storagePath ? String(formData.get("mime_type") || "").slice(0, 100) || null : null,
     uploaded_by: ctx.user.id,
   });
 
-  if (error) return { error: error.message };
+  if (error) return { error: error.message.includes("file_missing") ? "لم يكتمل رفع الملف، أعد المحاولة" : "تعذّر حفظ المستند" };
   revalidatePath("/dashboard/ocr");
   return { success: true };
 }
 
-export async function deleteDocument(id: string) {
+/** Documents are kept (R22): archived with a reason, or restored. Never deleted. */
+export async function setDocumentArchived(id: string, archived: boolean, reason?: string) {
   const supabase = await createClient();
   const { user, profile } = await getProfile(supabase);
   if (!user || !profile) return { error: "غير مصرح لك" };
-  if (profile?.role !== "admin") return { error: "الحذف متاح لمدير النظام فقط" };
-  let q = supabase.from("documents").delete().eq("id", id);
-  if (!profile.is_platform_admin) q = q.eq("waqf_id", profile.waqf_id);
-  const { error } = await q;
-  if (error) return { error: error.message };
+  if (profile?.role !== "admin" && !profile.is_platform_admin) return { error: "الأرشفة متاحة لمدير الوقف فقط" };
+  const why = (reason || "").trim().slice(0, 500);
+  if (archived && why.length < 3) return { error: "اكتب سبب الأرشفة" };
+  // RLS lets only the waqf's admin update; a refused update changes no rows rather than erroring
+  const { data, error } = await supabase.from("documents")
+    .update(archived ? { status: "archived", archive_reason: why } : { status: "active", archive_reason: null })
+    .eq("id", id).select("id");
+  if (error || !data?.length) return { error: "تعذّر الحفظ" };
   revalidatePath("/dashboard/ocr");
   return { success: true };
+}
+
+/** A short-lived link to a document's file: from the private bucket, or the old in-row copy. */
+export async function getDocumentFile(id: string) {
+  const supabase = await createClient();
+  const { data: doc } = await supabase.from("documents").select("storage_path, file_data, file_name").eq("id", id).single();
+  if (!doc) return { error: "المستند غير موجود" };
+  if (doc.storage_path) {
+    const { data, error } = await supabase.storage.from("waqf-docs").createSignedUrl(doc.storage_path, 120);
+    if (error || !data) return { error: "تعذّر فتح الملف" };
+    return { url: data.signedUrl };
+  }
+  if (doc.file_data) return { data: doc.file_data as string };
+  return { error: "لا ملف لهذا المستند" };
 }
 
 export async function updateMyProfile(formData: FormData) {

@@ -1,27 +1,38 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { deleteDocument } from "@/app/actions";
+import { getDocumentFile, setDocumentArchived } from "@/app/actions";
 
 const TYPE_AR: Record<string, string> = { sukuk: "صك وقف", contract: "عقد", receipt: "إيصال", other: "أخرى" };
 
 export default function DocumentList({ documents, isAdmin }: { documents: any[]; isAdmin: boolean }) {
   const router = useRouter();
 
-  async function handleDelete(doc: any) {
-    if (!confirm(`حذف المستند "${doc.title}" نهائياً؟`)) return;
-    const res = await deleteDocument(doc.id);
+  async function handleArchive(doc: any) {
+    const reason = prompt(`سبب أرشفة "${doc.title}" (يبقى المستند محفوظاً ويمكن استرجاعه):`);
+    if (reason === null) return;
+    const res = await setDocumentArchived(doc.id, true, reason);
     if (res?.error) alert("خطأ: " + res.error);
     else router.refresh();
   }
 
-  function openFile(doc: any) {
-    if (!doc.file_data) return;
-    const [head, b64] = String(doc.file_data).split(",", 2);
+  async function handleRestore(doc: any) {
+    const res = await setDocumentArchived(doc.id, false);
+    if (res?.error) alert("خطأ: " + res.error);
+    else router.refresh();
+  }
+
+  async function openFile(doc: any) {
+    // Open the tab first so the browser does not block it as a pop-up
+    const win = window.open("", "_blank");
+    const res = await getDocumentFile(doc.id);
+    if ("error" in res) { win?.close(); alert(res.error); return; }
+    if (res.url) { if (win) win.location.href = res.url; return; }
+    const [head, b64] = String(res.data).split(",", 2);
     const type = head.match(/^data:([^;]+)/)?.[1] || "application/octet-stream";
     const bytes = Uint8Array.from(atob(b64 || ""), (c) => c.charCodeAt(0));
     const url = URL.createObjectURL(new Blob([bytes], { type }));
-    window.open(url, "_blank", "noopener");
+    if (win) win.location.href = url;
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
@@ -54,15 +65,25 @@ export default function DocumentList({ documents, isAdmin }: { documents: any[];
           <div style={{ fontSize: "0.75rem", color: "#999", marginTop: "0.75rem" }}>
             رفعه {doc.uploaded_by} · {new Date(doc.created_at).toLocaleDateString("ar-SA")}
           </div>
+          {doc.status === "archived" && (
+            <div style={{ fontSize: "0.78rem", color: "#B45309", marginTop: "0.35rem" }}>
+              مؤرشف{doc.archived_at ? ` في ${new Date(doc.archived_at).toLocaleDateString("ar-SA")}` : ""}: {doc.archive_reason}
+            </div>
+          )}
           <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem" }}>
             {doc.has_file && (
               <button className="btn-outline" style={{ fontSize: "0.8rem", padding: "0.3rem 0.7rem" }} onClick={() => openFile(doc)}>
                 👁️ عرض الملف ({doc.file_name})
               </button>
             )}
-            {isAdmin && (
-              <button className="btn-outline" style={{ fontSize: "0.8rem", padding: "0.3rem 0.7rem", color: "#DC2626" }} onClick={() => handleDelete(doc)}>
-                حذف
+            {isAdmin && doc.status !== "archived" && (
+              <button className="btn-outline" style={{ fontSize: "0.8rem", padding: "0.3rem 0.7rem", color: "#B45309" }} onClick={() => handleArchive(doc)}>
+                أرشفة
+              </button>
+            )}
+            {isAdmin && doc.status === "archived" && (
+              <button className="btn-outline" style={{ fontSize: "0.8rem", padding: "0.3rem 0.7rem" }} onClick={() => handleRestore(doc)}>
+                استرجاع
               </button>
             )}
           </div>
