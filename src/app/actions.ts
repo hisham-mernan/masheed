@@ -676,7 +676,7 @@ export async function setMeetingStatus(id: string, status: "scheduled" | "in_vot
   const ctx = await requireWrite(supabase);
   if ("error" in ctx) return { error: ctx.error };
   const { error } = await supabase.from("meetings").update({ status }).eq("id", id);
-  if (error) return { error: error.message };
+  if (error) return { error: error.message.includes("attendance_missing") ? "سجّل حضور الأعضاء من صفحة الاجتماع قبل توثيقه" : error.message.includes("meeting_documented") ? "الاجتماع موثق" : "تعذّر الحفظ" };
   revalidatePath("/dashboard/meetings");
   revalidatePath("/dashboard/governance");
   return { success: true };
@@ -695,6 +695,8 @@ export async function addDecision(formData: FormData) {
     description: str(formData.get("description")),
     reason: str(formData.get("reason")),
     impact_analysis: str(formData.get("impact_analysis")),
+    owner: str(formData.get("owner")),
+    due_date: str(formData.get("due_date")),
     status: "pending",
     created_by: ctx.user.id,
   });
@@ -711,12 +713,12 @@ export async function decideDecision(id: string, decision: "approved" | "rejecte
   if (!dec) return { error: "القرار غير موجود" };
   if (dec.status !== "pending") return { error: "تم البت في هذا القرار مسبقاً" };
   if (dec.created_by === ctx.user.id) return { error: "لا يمكنك اعتماد قرار أنشأته بنفسك (Maker–Checker)" };
-  const { error } = await supabase.from("decisions").update({
-    status: decision,
-    decided_by: ctx.user.id,
-    decided_at: new Date().toISOString(),
-  }).eq("id", id);
-  if (error) return { error: error.message };
+  // The database records who decided and when, and checks maker-checker and the vote majority
+  const { error } = await supabase.from("decisions").update({ status: decision }).eq("id", id);
+  if (error) {
+    const m = error.message;
+    return { error: m.includes("votes_against") ? "أغلبية الأصوات ضد القرار، فلا يُعتمد" : m.includes("votes_for") ? "أغلبية الأصوات مع القرار، فلا يُرفض" : m.includes("same_person") ? "لا يمكنك اعتماد قرار أنشأته بنفسك (Maker–Checker)" : "تعذّر حفظ القرار" };
+  }
   revalidatePath("/dashboard/governance");
   return { success: true };
 }

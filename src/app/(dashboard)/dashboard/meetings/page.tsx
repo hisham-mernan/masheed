@@ -3,6 +3,7 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import ModuleForm from "@/components/dashboard/ModuleForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
 import { addMeeting, setMeetingStatus } from "@/app/actions";
+import Link from "next/link";
 import styles from "../assets/assets.module.css";
 
 const STATUS_AR: Record<string, { label: string; color: string; bg: string }> = {
@@ -27,7 +28,7 @@ export default async function MeetingsPage() {
       <div className={styles.header}>
         <div className={styles.titleInfo}>
           <h1>اجتماعات المجالس واللجان</h1>
-          <p>توثيق محاضر الاجتماعات ومتابعة التصويت على القرارات وربطها بسجل الحوكمة.</p>
+          <p>توثيق محاضر الاجتماعات ومتابعة التصويت على القرارات وربطها بسجل الحوكمة. افتح الاجتماع لتسجيل الحضور والأصوات، ثم وثّقه.</p>
         </div>
         <div className={styles.actions}>
           {canWrite && (
@@ -57,7 +58,7 @@ export default async function MeetingsPage() {
               const decs = (m.decisions as any[]) || [];
               return (
                 <tr key={m.id}>
-                  <td><strong>{m.title}</strong>{m.notes && <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{m.notes}</div>}</td>
+                  <td><Link href={`/dashboard/meetings/${m.id}`} style={{ color: "inherit" }}><strong>{m.title}</strong></Link>{m.notes && <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{m.notes}</div>}</td>
                   <td>{m.committee || "—"}</td>
                   <td>{new Date(m.meeting_date).toLocaleDateString("ar-SA")}</td>
                   <td>{m.quorum_pct ? `${m.quorum_pct}٪` : "—"}</td>

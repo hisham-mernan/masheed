@@ -3,6 +3,9 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import ModuleForm from "@/components/dashboard/ModuleForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
 import { addDecision, decideDecision } from "@/app/actions";
+import Link from "next/link";
+import AdminForm from "@/components/platform/AdminForm";
+import { saveFollowUp } from "@/lib/governance-actions";
 import styles from "../assets/assets.module.css";
 
 const TYPE_AR: Record<string, string> = {
@@ -30,14 +33,18 @@ export default async function GovernancePage() {
   const pending = (decisions || []).filter(d => d.status === "pending").length;
   const approved = (decisions || []).filter(d => d.status === "approved").length;
   const documented = (meetings || []).filter(m => m.status === "documented").length;
-  const govScore = decisions && decisions.length > 0 ? Math.round((approved / decisions.length) * 100) : null;
+  const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+  // Approved decisions past their due date and not implemented
+  const late = (decisions || []).filter(d => d.status === "approved" && d.due_date && d.due_date < today && !d.implemented_on).length;
+  const unreviewed = (decisions || []).filter(d => d.status === "approved" && d.implemented_on && !d.reviewed_on).length;
 
   return (
     <div className="fade-in">
       <div className={styles.header}>
         <div className={styles.titleInfo}>
           <h1>الحوكمة وسجل القرارات</h1>
-          <p>توثيق قرارات مجالس النظارة واللجان مع المبررات وتحليل الأثر — بمبدأ Maker–Checker.</p>
+          <p>توثيق قرارات مجالس النظارة واللجان مع المبررات وتحليل الأثر — بمبدأ Maker–Checker، والتصويت في صفحة كل اجتماع، ومتابعة التنفيذ والمراجعة بعده.</p>
+          <p style={{ marginTop: "0.35rem" }}><Link href="/dashboard/governance/board" style={{ color: "#8561AD" }}>المجلس واللجان وإقرارات التعارض ←</Link></p>
         </div>
         <div className={styles.actions}>
           {canWrite && (
@@ -51,6 +58,8 @@ export default async function GovernancePage() {
                 { name: "description", label: "الوصف", type: "textarea" },
                 { name: "reason", label: "المبررات", type: "textarea" },
                 { name: "impact_analysis", label: "تحليل الأثر", type: "textarea", placeholder: "الأثر على الإيرادات والمستفيدين وشروط الواقف" },
+                { name: "owner", label: "المسؤول عن التنفيذ", placeholder: "مثال: مدير الأصول" },
+                { name: "due_date", label: "موعد التنفيذ", type: "date" },
               ]}
             />
           )}
@@ -59,7 +68,8 @@ export default async function GovernancePage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "1rem", marginTop: "1.5rem" }}>
         {[
-          { label: "نسبة القرارات المعتمدة", value: govScore === null ? "—" : `${govScore}٪`, color: "#8561AD" },
+          { label: "قرارات متأخرة التنفيذ", value: late, color: "#DC2626" },
+          { label: "نُفّذت دون مراجعة", value: unreviewed, color: "#8561AD" },
           { label: "قرارات بانتظار الاعتماد", value: pending, color: "#F59E0B" },
           { label: "قرارات معتمدة", value: approved, color: "#10B981" },
           { label: "اجتماعات موثقة", value: documented, color: "#3B82F6" },
@@ -75,7 +85,7 @@ export default async function GovernancePage() {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th>القرار</th><th>النوع</th><th>الاجتماع</th><th>المبررات والأثر</th><th>أنشأه</th><th>الحالة</th>{canWrite && <th>اعتماد</th>}
+              <th>القرار</th><th>النوع</th><th>الاجتماع</th><th>المبررات والأثر</th><th>أنشأه</th><th>الحالة</th><th>المتابعة</th>{canWrite && <th>اعتماد</th>}
             </tr>
           </thead>
           <tbody>
@@ -85,7 +95,7 @@ export default async function GovernancePage() {
                 <tr key={d.id}>
                   <td><strong>{d.title}</strong>{d.description && <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{d.description}</div>}</td>
                   <td>{TYPE_AR[d.type] || d.type}</td>
-                  <td>{(d.meetings as any)?.title || "—"}</td>
+                  <td>{d.meeting_id ? <Link href={`/dashboard/meetings/${d.meeting_id}`} style={{ color: "#8561AD" }}>{(d.meetings as any)?.title || "الاجتماع"}</Link> : "—"}</td>
                   <td style={{ maxWidth: "260px" }}>
                     {d.reason && <div style={{ fontSize: "0.78rem" }}>📌 {d.reason}</div>}
                     {d.impact_analysis && <div style={{ fontSize: "0.78rem", color: "#B45309" }}>⚠️ {d.impact_analysis}</div>}
@@ -95,6 +105,31 @@ export default async function GovernancePage() {
                     <span style={{ background: st.bg, color: st.color, padding: "0.2rem 0.55rem", borderRadius: "6px", fontSize: "0.75rem", fontWeight: 700 }}>{st.label}</span>
                     {d.status !== "pending" && (d.decider as any)?.full_name && (
                       <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "0.2rem" }}>بواسطة {(d.decider as any).full_name}</div>
+                    )}
+                  </td>
+                  <td style={{ minWidth: 200, fontSize: "0.78rem" }}>
+                    {d.status !== "approved" ? "—" : (
+                      <>
+                        {d.owner && <div>المسؤول: {d.owner}</div>}
+                        {d.due_date && <div style={{ color: !d.implemented_on && d.due_date < today ? "#DC2626" : undefined }}>الموعد: {d.due_date}{!d.implemented_on && d.due_date < today ? " (متأخر)" : ""}</div>}
+                        {d.implemented_on && <div style={{ color: "#15803D" }}>نُفّذ {d.implemented_on}{d.implementation_note ? `: ${d.implementation_note}` : ""}</div>}
+                        {d.reviewed_on && <div style={{ color: "#15803D" }}>رُوجع {d.reviewed_on}: {d.review_note}</div>}
+                        {canWrite && !d.due_date && (
+                          <details><summary style={{ cursor: "pointer", color: "#8561AD" }}>تحديد الموعد</summary>
+                            <AdminForm compact action={saveFollowUp} hidden={{ id: d.id, step: "plan" }} submit="حفظ" fields={[{ name: "owner", label: "المسؤول", optional: true }, { name: "due_date", label: "موعد التنفيذ", type: "date" }]} />
+                          </details>
+                        )}
+                        {canWrite && !d.implemented_on && (
+                          <details><summary style={{ cursor: "pointer", color: "#8561AD" }}>تسجيل التنفيذ</summary>
+                            <AdminForm compact action={saveFollowUp} hidden={{ id: d.id, step: "implement" }} submit="حفظ" fields={[{ name: "implemented_on", label: "تاريخ التنفيذ", type: "date" }, { name: "note", label: "ما نُفّذ", type: "textarea", optional: true }]} />
+                          </details>
+                        )}
+                        {canWrite && d.implemented_on && !d.reviewed_on && (
+                          <details><summary style={{ cursor: "pointer", color: "#8561AD" }}>مراجعة ما بعد التنفيذ</summary>
+                            <AdminForm compact action={saveFollowUp} hidden={{ id: d.id, step: "review" }} submit="حفظ" fields={[{ name: "reviewed_on", label: "تاريخ المراجعة", type: "date" }, { name: "note", label: "هل تحقق الأثر المتوقع؟", type: "textarea" }]} />
+                          </details>
+                        )}
+                      </>
                     )}
                   </td>
                   {canWrite && (
@@ -110,7 +145,7 @@ export default async function GovernancePage() {
                 </tr>
               );
             }) : (
-              <tr><td colSpan={7} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
+              <tr><td colSpan={8} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
                 لا توجد قرارات مسجلة بعد. سجّل أول قرار لمجلس النظارة.
               </td></tr>
             )}

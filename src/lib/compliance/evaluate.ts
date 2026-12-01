@@ -8,7 +8,7 @@ export type Evidence = { id: string; rule_code: string; kind: string; title: str
 export type Result = { rule: Rule; status: Status; value: number; note: string; evidence: Evidence[] };
 
 export type ComplianceData = {
-  waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; total_shares: number | null; fiscal_year_end_month: number | null; distribution_months: number | null };
+  waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; total_shares: number | null; fiscal_year_end_month: number | null; distribution_months: number | null; board_meetings_per_year?: number | null };
   purposes: { name: string; share_pct: number | null }[];
   conditions: { id: string; clause_no: number }[];
   amendments: { id: string; decided_by: string; court_ref: string | null }[];
@@ -28,6 +28,10 @@ export type ComplianceData = {
   benRequests: { status: string; due_date: string; responded_at: string | null; created_at: string }[];
   portalUsers: number;
   statements: { published_at: string }[];
+  board: { id: string; is_board: boolean; independent: boolean }[];
+  meetings: { meeting_date: string; status: string; attended: boolean }[];
+  followUps: { decided_at: string | null; due_date: string | null; implemented_on: string | null; reviewed_on: string | null }[];
+  declarations: { member_id: string; declared_on: string }[];
 };
 export type Deadline = { kind: string; status: string; opened_on: string; due_date: string; filed_on: string | null; source_id: string | null };
 
@@ -94,6 +98,34 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
 
   // Evidence rules the system can also judge from its own records; returns null to fall back to evidence
   const checked: Record<string, () => Omit<Result, "rule" | "evidence"> | null> = {
+    G10: () => {
+      // Documented board meetings with attendance in the last 12 months, against the waqf's adopted number
+      const held = data.meetings.filter((m) => m.status === "documented" && m.attended && d(m.meeting_date) >= t - 365 * DAY && d(m.meeting_date) <= t).length;
+      if (!data.board.length && !held) return null;
+      const need = data.waqf.board_meetings_per_year || 4;
+      const v = Math.min(1, held / need);
+      return { status: v >= 1 ? "met" : v > 0 ? "partial" : "failed", value: v, note: `${held} من ${need} اجتماعات موثقة بحضور مسجل خلال 12 شهراً.` };
+    },
+    G11: () => {
+      const board = data.board.filter((m) => m.is_board);
+      if (!board.length) return null;
+      const ind = board.filter((m) => m.independent).length;
+      return ind ? { status: "met", value: 1, note: `${ind} عضو مستقل من ${board.length} في المجلس.` } : { status: "failed", value: 0, note: `لا عضو مستقل بين ${board.length} أعضاء المجلس.` };
+    },
+    G14: () => {
+      const due = data.followUps.filter((x) => x.due_date && d(x.due_date) <= t && (!x.decided_at || d(x.decided_at.slice(0, 10)) >= t - 15 * 30.5 * DAY));
+      if (!due.length) return null;
+      const ok = due.filter((x) => x.implemented_on && d(x.implemented_on) <= d(x.due_date!) && x.reviewed_on).length;
+      const r = share(ok, due.length, "", "");
+      return { ...r, note: `${ok} من ${due.length} قرار حلّ موعده نُفّذ في وقته ورُوجع بعد التنفيذ.` };
+    },
+    G15: () => (data.board.some((m) => !m.is_board) ? { status: "met", value: 1, note: `${data.board.filter((m) => !m.is_board).length} عضو في لجان قائمة.` } : null),
+    G17: () => {
+      if (!data.board.length) return null;
+      const declared = data.board.filter((m) => data.declarations.some((x) => x.member_id === m.id && d(x.declared_on) >= t - 15 * 30.5 * DAY)).length;
+      const r = share(declared, data.board.length, "", "");
+      return { ...r, note: `${declared} من ${data.board.length} عضو قدّم إقرار تعارض المصالح خلال 15 شهراً. السياسة نفسها تُسجَّل دليلاً.` };
+    },
     R12: () => {
       // Requests in the last 12 months (and any still open), against the waqf's adopted reply period
       const reqs = data.benRequests.filter((x) => x.status === "open" || d(x.created_at) >= t - 365 * DAY);
