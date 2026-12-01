@@ -5,6 +5,7 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import NoWaqfHome from "@/components/platform/NoWaqfHome";
 import ColumnChart, { type Column } from "@/components/dashboard/home/ColumnChart";
 import { nowMs } from "@/lib/account";
+import { loadCompliance } from "@/lib/compliance/load";
 
 const MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 const PERIODS: [number, string][] = [[6, "6 أشهر"], [12, "12 شهراً"], [36, "3 سنوات"]];
@@ -72,6 +73,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     scopeQuery(supabase.from("maintenance_tasks").select("id, title, priority, due_date, assets(name)"), scope).eq("status", "open").order("created_at", { ascending: false }).limit(4),
     scopeQuery(supabase.from("approval_requests").select("id", { count: "exact", head: true }), scope).eq("status", "pending"),
   ]);
+
+  // Compliance score for one waqf: the user's own, or the platform admin's selected one
+  const complianceWaqf = scope && scope !== "all" ? scope : profile?.is_platform_admin ? null : profile?.waqf_id;
+  const compliance = complianceWaqf ? await loadCompliance(supabase, complianceWaqf, nowMs()) : null;
+  const sevRank = { critical: 0, high: 1, medium: 2, guidance: 3 } as const;
+  const compGaps = (compliance?.results || [])
+    .filter((r) => r.rule.code.startsWith("R") && r.status !== "na" && r.value < 1)
+    .sort((a, b) => sevRank[a.rule.severity] - sevRank[b.rule.severity]).slice(0, 4);
 
   const tx = (transactions || []).map((t) => ({ ...t, amount: Number(t.amount || 0) }));
   const totalAssets = (assets || []).reduce((sum, a) => sum + Number(a.valuation || 0), 0);
@@ -253,25 +262,34 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <article className={styles.card}>
           <div className={styles.cardHead}>
-            <h3 className={styles.cardTitle}>الرقابة والامتثال</h3>
-            <Link href="/dashboard/compliance" className={styles.cardLink}>التفاصيل</Link>
+            <h3 className={styles.cardTitle}>الامتثال لقواعد الهيئة</h3>
+            <Link href="/dashboard/compliance/rules" className={styles.cardLink}>التفاصيل</Link>
           </div>
-          <ul className={styles.rows}>
-            {[
-              ["سجل المراجعة", "كل عملية موثّقة باسم منفذها"],
-              ["صلاحيات المستخدمين", "حسب الدور في الوقف"],
-              ["عزل بيانات الأوقاف", "كل وقف يرى بياناته فقط"],
-              ["الاعتماد المزدوج", "التوزيع لا يُنفَّذ قبل اعتماد طرف ثانٍ"],
-            ].map(([t, d]) => (
-              <li key={t} className={styles.row}>
-                <span className={styles.check} aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
-                </span>
-                <span className={styles.rowMain}><b>{t}</b><small>{d}</small></span>
-                <span className={`${styles.pill} ${styles.toneOk}`}>مفعّل</span>
-              </li>
-            ))}
-          </ul>
+          {compliance ? (
+            <>
+              <div className={styles.compScores}>
+                <div>
+                  <span className={styles.kpiLabel}>الامتثال النظامي</span>
+                  <b className={`${styles.num} ${compliance.capped ? styles.compBad : ""}`}>{compliance.regulatory === null ? "—" : `${Math.round(compliance.regulatory)}%`}</b>
+                </div>
+                <div>
+                  <span className={styles.kpiLabel}>نضج الحوكمة</span>
+                  <b className={styles.num}>{compliance.maturity === null ? "—" : `${Math.round(compliance.maturity)}%`}</b>
+                </div>
+              </div>
+              {compGaps.length ? (
+                <ul className={styles.rows}>
+                  {compGaps.map((r) => (
+                    <li key={r.rule.code} className={styles.row}>
+                      <span className={`${styles.pill} ${r.rule.severity === "critical" ? styles.toneDanger : r.rule.severity === "high" ? styles.toneWarn : styles.toneInfo}`}>{r.rule.code}</span>
+                      <span className={styles.rowMain}><b>{r.rule.title}</b><small>{r.note}</small></span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className={styles.empty}>كل القواعد الملزمة المنطبقة مستوفاة.</p>}
+              <p className={styles.compNote}>تقييم ذاتي من بيانات الوقف، وليس تقييماً من الهيئة.</p>
+            </>
+          ) : <p className={styles.empty}>اختر وقفاً محدداً من المبدّل لعرض مؤشر امتثاله.</p>}
         </article>
       </section>
     </div>

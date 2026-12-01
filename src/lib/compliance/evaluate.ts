@@ -1,0 +1,157 @@
+// Evaluates the Rulebook's rules against one waqf's records and evidence, and computes
+// the two scores. Pure: the caller loads the data (see load.ts), so this can be tested alone.
+
+import { CRITICAL_CAP, RULES, WEIGHT, type Rule } from "./rules";
+
+export type Status = "met" | "partial" | "expired" | "missing" | "failed" | "na";
+export type Evidence = { id: string; rule_code: string; kind: string; title: string; reference: string | null; evidence_date: string; valid_until: string | null; document_id: string | null };
+export type Result = { rule: Rule; status: Status; value: number; note: string; evidence: Evidence[] };
+
+export type ComplianceData = {
+  waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; purposes: string | null };
+  nazirs: { national_id: string | null; saudi_resident: boolean; appointment_ref: string | null; appointment_court: string | null }[];
+  accounts: { purpose: string }[];
+  assets: { id: string; status: string; category: string; created_at: string; deed_number: string | null; gaw_asset_ref: string | null; valuation_date: string | null; asset_class: string | null; encumbrance: string | null; encumbrance_court_ref: string | null }[];
+  beneficiaries: { national_id: string | null; nationality: string | null; birth_date: string | null; address: string | null; iban: string | null; verified_at: string | null }[];
+  transactions: { type: string; is_yield: boolean | null; amount: number; transaction_date: string | null; bank_account_id: string | null; asset_id: string | null }[];
+  distributions: { distribution_date: string | null; status: string }[];
+  contracts: { related_party: boolean; disclosed_to_gaw_at: string | null }[];
+  investments: number;
+  decisions: { reason: string | null; impact_analysis: string | null }[];
+  evidence: Evidence[];
+};
+
+const DAY = 86_400_000;
+const d = (iso: string) => new Date(iso.slice(0, 10) + "T00:00:00Z").getTime();
+const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+// Working days (Sunday–Thursday) after one date up to and including another
+function workingDays(from: string, to: string) {
+  let n = 0;
+  for (let t = d(from) + DAY; t <= d(to); t += DAY) if (new Date(t).getUTCDay() <= 4) n++;
+  return n;
+}
+
+// A share-of-items rule: all pass → met, none → failed, some → partial
+function share(passing: number, total: number, what: string, emptyNote: string): Omit<Result, "rule" | "evidence"> {
+  if (total === 0) return { status: "na", value: 0, note: emptyNote };
+  const v = passing / total;
+  return { status: v === 1 ? "met" : v === 0 ? "failed" : "partial", value: v, note: `${passing} من ${total} ${what}` };
+}
+
+export function evaluate(data: ComplianceData, nowMs: number): { results: Result[]; regulatory: number | null; capped: boolean; maturity: number | null; byPrinciple: Record<string, number | null>; tierKnown: boolean } {
+  const today = ymd(nowMs + 3 * 3600_000);
+  const t = d(today);
+  const tier = data.waqf.size_tier;
+  const tierKnown = !!tier;
+
+  const applies = (r: Rule): boolean => {
+    switch (r.scope) {
+      case "all": return true;
+      case "large_medium": return !tier || tier === "large" || tier === "medium";
+      case "small_direct": return tier === "small" || tier === "direct_use";
+      case "large": return !tier || tier === "large";
+      case "family_or_large": return data.waqf.type === "ahli" || !tier || tier === "large";
+      case "sole_nazir": return data.nazirs.length === 1;
+      case "has_investments": return data.investments > 0;
+      case "fundraising": return data.accounts.some((a) => a.purpose === "fundraising");
+      case "has_products": return false;
+      case "encumbered": return data.assets.some((a) => a.encumbrance && a.encumbrance !== "none");
+    }
+  };
+
+  const liveAssets = data.assets.filter((a) => a.status !== "sold");
+  const yieldIncome = (from: number, to: number) => data.transactions
+    .filter((x) => x.type === "income" && x.is_yield !== false && x.transaction_date && d(x.transaction_date) >= from && d(x.transaction_date) <= to)
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+
+  const auto: Record<string, () => Omit<Result, "rule" | "evidence">> = {
+    R01: () => {
+      const { deed_date, gaw_registered_at } = data.waqf;
+      if (!deed_date || !gaw_registered_at) return { status: "missing", value: 0, note: "أدخل تاريخ الصك وتاريخ التسجيل في ملف الوقف." };
+      const n = workingDays(deed_date, gaw_registered_at);
+      return n <= 30 ? { status: "met", value: 1, note: `سُجّل بعد ${n} يوم عمل من الصك.` } : { status: "failed", value: 0, note: `سُجّل بعد ${n} يوم عمل من الصك، والمهلة 30.` };
+    },
+    R02: () => {
+      const exp = data.waqf.gaw_certificate_expires;
+      if (!exp) return { status: "missing", value: 0, note: "أدخل تاريخ انتهاء شهادة التسجيل." };
+      const left = Math.round((d(exp) - t) / DAY);
+      return left >= 0 ? { status: "met", value: 1, note: `الشهادة سارية، تنتهي بعد ${left} يوماً.` } : { status: "expired", value: 0, note: `انتهت الشهادة منذ ${-left} يوماً.` };
+    },
+    R03: () => share(liveAssets.filter((a) => a.deed_number && a.gaw_asset_ref).length, liveAssets.length, "أصل لها رقم صك وتسجيل لدى الهيئة.", "لا أصول مسجلة."),
+    R04: () => data.accounts.length ? { status: "met", value: 1, note: `${data.accounts.length} حساب قائم باسم الوقف.` } : { status: "missing", value: 0, note: "لا يوجد حساب بنكي مسجل في ملف الوقف." },
+    R05: () => {
+      const recent = data.transactions.filter((x) => x.transaction_date && d(x.transaction_date) >= t - 365 * DAY);
+      return share(recent.filter((x) => x.bank_account_id).length, recent.length, "معاملة في آخر 12 شهراً مرتبطة بحساب للوقف.", "لا معاملات في آخر 12 شهراً.");
+    },
+    R07: () => share(data.beneficiaries.filter((b) => b.iban).length, data.beneficiaries.length, "مستفيد نشط له آيبان مسجل للصرف.", "لا مستفيدون نشطون."),
+    R08: () => {
+      // Last closed calendar year whose 3-month deadline has passed
+      const now = new Date(t);
+      const y = now.getUTCMonth() >= 3 ? now.getUTCFullYear() - 1 : now.getUTCFullYear() - 2;
+      const from = Date.UTC(y, 0, 1), deadline = Date.UTC(y + 1, 2, 31);
+      if (yieldIncome(from, Date.UTC(y, 11, 31)) <= 0) return { status: "na", value: 0, note: `لا ريع مسجل في ${y}.` };
+      const ok = data.distributions.some((x) => x.status === "completed" && x.distribution_date && d(x.distribution_date) >= from && d(x.distribution_date) <= deadline);
+      return ok ? { status: "met", value: 1, note: `وُزّع ريع ${y} قبل نهاية مارس ${y + 1}.` } : { status: "failed", value: 0, note: `لا توزيع منفذ لريع ${y} حتى نهاية مارس ${y + 1}.` };
+    },
+    R10: () => share(data.beneficiaries.filter((b) => b.national_id && b.nationality && b.birth_date && b.address && b.iban).length, data.beneficiaries.length, "مستفيد نشط بياناته مكتملة.", "لا مستفيدون نشطون."),
+    R11: () => share(data.beneficiaries.filter((b) => b.verified_at && d(b.verified_at) >= t - 365 * DAY).length, data.beneficiaries.length, "مستفيد نشط تُحقق من بياناته خلال 12 شهراً.", "لا مستفيدون نشطون."),
+    R14: () => data.nazirs.length
+      ? data.nazirs.some((n) => !n.saudi_resident)
+        ? { status: "failed", value: 0, note: "يوجد ناظر غير مقيم في المملكة." }
+        : share(data.nazirs.filter((n) => n.national_id).length, data.nazirs.length, "ناظر هويته مسجلة.", "")
+      : { status: "missing", value: 0, note: "لا ناظر مسجل في ملف الوقف." },
+    R15: () => data.nazirs.length
+      ? share(data.nazirs.filter((n) => n.appointment_ref && n.appointment_court).length, data.nazirs.length, "ناظر صك تعيينه ومحكمته مسجلان.", "")
+      : { status: "missing", value: 0, note: "لا ناظر مسجل في ملف الوقف." },
+    R23: () => {
+      const open = data.contracts.filter((c) => c.related_party && !c.disclosed_to_gaw_at).length;
+      if (!data.contracts.length) return { status: "na", value: 0, note: "لا عقود نشطة." };
+      return open ? { status: "failed", value: 0, note: `${open} عقد نشط مع طرف ذي علاقة دون إفصاح للهيئة.` } : { status: "met", value: 1, note: "لا عقد نشط مع طرف ذي علاقة مسجل." };
+    },
+    R26: () => {
+      const enc = data.assets.filter((a) => a.encumbrance && a.encumbrance !== "none");
+      return share(enc.filter((a) => a.encumbrance_court_ref).length, enc.length, "أصل مرهون أو مستبدل له إذن محكمة.", "");
+    },
+    R30: () => {
+      const old = liveAssets.filter((a) => ["real_estate", "agricultural"].includes(a.category) && d(a.created_at) <= t - 730 * DAY);
+      const earning = old.filter((a) => data.transactions.some((x) => x.asset_id === a.id && x.type === "income" && x.transaction_date && d(x.transaction_date) >= t - 730 * DAY));
+      return share(earning.length, old.length, "أصل عمره سنتان فأكثر له دخل خلال السنتين.", "لا أصول عقارية أو زراعية عمرها سنتان.");
+    },
+    G03: () => share(data.assets.filter((a) => a.asset_class).length, data.assets.length, "أصل مصنف.", "لا أصول مسجلة."),
+    G05: () => share(liveAssets.filter((a) => a.valuation_date && d(a.valuation_date) >= t - 365 * DAY).length, liveAssets.length, "أصل قُيّم خلال 12 شهراً.", "لا أصول مسجلة."),
+    G13: () => share(data.decisions.filter((x) => x.reason && x.impact_analysis).length, data.decisions.length, "قرار خلال 12 شهراً موثق السبب وتحليل الأثر.", "لا قرارات خلال 12 شهراً."),
+  };
+
+  const results: Result[] = RULES.map((rule) => {
+    const evidence = data.evidence.filter((e) => e.rule_code === rule.code);
+    if (!applies(rule)) return { rule, status: "na", value: 0, note: rule.scope === "has_products" ? "لا تنطبق ما لم يكن للوقف منتج استثماري معتمد." : "لا تنطبق على هذا الوقف.", evidence };
+    if (rule.basis === "auto" && auto[rule.code]) return { rule, ...auto[rule.code](), evidence };
+    const current = evidence.filter((e) =>
+      (!e.valid_until || d(e.valid_until) >= t) && (!rule.freshMonths || d(e.evidence_date) >= t - rule.freshMonths * 30.5 * DAY));
+    if (current.length) return { rule, status: "met", value: 1, note: `دليل ساري: ${current[0].title}`, evidence };
+    if (evidence.length) return { rule, status: "expired", value: 0, note: "الدليل المسجل انتهت مدته؛ سجّل دليلاً أحدث.", evidence };
+    return { rule, status: "missing", value: 0, note: rule.evidenceHint ? `المطلوب: ${rule.evidenceHint}.` : "لا دليل مسجل.", evidence };
+  });
+
+  const score = (rs: Result[]) => {
+    const live = rs.filter((r) => r.status !== "na");
+    const possible = live.reduce((s, r) => s + WEIGHT[r.rule.severity], 0);
+    return possible ? (live.reduce((s, r) => s + WEIGHT[r.rule.severity] * r.value, 0) / possible) * 100 : null;
+  };
+  const binding = results.filter((r) => r.rule.code.startsWith("R"));
+  const guidance = results.filter((r) => r.rule.code.startsWith("G"));
+  const raw = score(binding);
+  const capped = binding.some((r) => r.rule.severity === "critical" && r.status !== "na" && r.value < 1);
+  const byPrinciple: Record<string, number | null> = {};
+  for (const p of ["P1", "P2", "P3", "P4", "P5", "P6", "P7"]) byPrinciple[p] = score(guidance.filter((r) => r.rule.principle === p));
+
+  return {
+    results,
+    regulatory: raw === null ? null : capped ? Math.min(raw, CRITICAL_CAP) : raw,
+    capped,
+    maturity: score(guidance),
+    byPrinciple,
+    tierKnown,
+  };
+}

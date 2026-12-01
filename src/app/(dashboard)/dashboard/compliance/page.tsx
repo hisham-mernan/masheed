@@ -53,8 +53,8 @@ export default async function CompliancePage() {
     <div className="fade-in">
       <div className={styles.header}>
         <div className={styles.titleInfo}>
-          <h1>الرقابة والامتثال (Audit & Users)</h1>
-          <p>إدارة المستخدمين وصلاحياتهم، وآخر التغييرات المسجّلة في النظام.</p>
+          <h1>المستخدمون وسجل التغييرات</h1>
+          <p>إدارة المستخدمين وصلاحياتهم، وآخر التغييرات المسجّلة في النظام. مؤشر الامتثال لقواعد الهيئة في <Link href="/dashboard/compliance/rules" style={{ color: "var(--color-primary)", fontWeight: 700 }}>صفحة الامتثال</Link>.</p>
         </div>
         <div className={styles.actions}>
           {isAdmin && (
