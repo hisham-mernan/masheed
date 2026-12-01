@@ -1,5 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
-import { evaluate, type ComplianceData, type Evidence } from "./evaluate";
+import { evaluate, type ComplianceData, type Deadline, type Evidence } from "./evaluate";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -7,7 +7,7 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 // so a platform admin viewing another waqf gets that waqf's data only.
 export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
   const since = (days: number) => new Date(nowMs - days * 86_400_000).toISOString().slice(0, 10);
-  const [waqf, nazirs, accounts, assets, bens, txs, dists, contracts, investments, decisions, evidence, purposes, conditions, amendments, conditionLog] = await Promise.all([
+  const [waqf, nazirs, accounts, assets, bens, txs, dists, contracts, investments, decisions, evidence, purposes, conditions, amendments, conditionLog, deadlines] = await Promise.all([
     db.from("waqfs").select("size_tier, type, deed_date, gaw_registered_at, gaw_certificate_expires, total_shares, fiscal_year_end_month, distribution_months").eq("id", waqfId).single(),
     db.from("waqf_nazirs").select("national_id, saudi_resident, appointment_ref, appointment_court").eq("waqf_id", waqfId).eq("status", "active"),
     db.from("waqf_bank_accounts").select("purpose").eq("waqf_id", waqfId).eq("status", "active"),
@@ -24,6 +24,7 @@ export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
     db.from("waqf_conditions").select("id, clause_no").eq("waqf_id", waqfId).eq("status", "active"),
     db.from("waqf_deed_amendments").select("id, decided_by, court_ref").eq("waqf_id", waqfId),
     db.from("waqf_condition_log").select("condition_id, fiscal_year, applied, reason, amendment_id").eq("waqf_id", waqfId),
+    db.from("gaw_deadlines").select("kind, status, opened_on, due_date, filed_on, source_id").eq("waqf_id", waqfId).or(`status.eq.open,opened_on.gte.${since(730)}`),
   ]);
   if (!waqf.data) return null;
 
@@ -43,6 +44,8 @@ export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
     conditions: conditions.data || [],
     amendments: amendments.data || [],
     conditionLog: conditionLog.data || [],
+    // Before migration 23 runs the table is missing; the rules then fall back as before
+    deadlines: (deadlines.data || []) as Deadline[],
   };
   return evaluate(data, nowMs);
 }

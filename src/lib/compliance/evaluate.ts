@@ -23,7 +23,9 @@ export type ComplianceData = {
   investments: number;
   decisions: { reason: string | null; impact_analysis: string | null }[];
   evidence: Evidence[];
+  deadlines: Deadline[];
 };
+export type Deadline = { kind: string; status: string; opened_on: string; due_date: string; filed_on: string | null; source_id: string | null };
 
 const DAY = 86_400_000;
 const d = (iso: string) => new Date(iso.slice(0, 10) + "T00:00:00Z").getTime();
@@ -82,6 +84,24 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
     .filter((x) => x.type === "income" && x.is_yield !== false && x.transaction_date && d(x.transaction_date) >= from && d(x.transaction_date) <= to)
     .reduce((s, x) => s + Number(x.amount || 0), 0);
 
+  // A deadline is late when filed after its date, or still open after it
+  const isLate = (x: Deadline) => (x.status === "filed" ? !!x.filed_on && d(x.filed_on) > d(x.due_date) : x.status === "open" && d(x.due_date) < t);
+  const recent = (kind: string, days: number) => data.deadlines.filter((x) => x.kind === kind && x.status !== "cancelled" && (x.status === "open" || d(x.opened_on) >= t - days * DAY));
+
+  // Evidence rules the system can also judge from its own records; returns null to fall back to evidence
+  const checked: Record<string, () => Omit<Result, "rule" | "evidence"> | null> = {
+    R29: () => {
+      const reqs = recent("gaw_request", 365);
+      const overdue = reqs.filter((x) => x.status === "open" && d(x.due_date) < t).length;
+      if (overdue) return { status: "failed", value: 0, note: `${overdue} طلب من الهيئة تجاوز موعد الرد ولم يُرد عليه.` };
+      const late = reqs.filter(isLate).length;
+      if (late) return { status: "partial", value: (reqs.length - late) / reqs.length, note: `${late} من ${reqs.length} طلب من الهيئة خلال 12 شهراً رُدّ عليه بعد موعده.` };
+      const answered = reqs.filter((x) => x.status === "filed" && x.filed_on && d(x.filed_on) >= t - 6 * 30.5 * DAY);
+      if (answered.length) return { status: "met", value: 1, note: `رُدّ على ${answered.length} طلب من الهيئة في موعده خلال 6 أشهر، ولا طلب متأخر.` };
+      return null;
+    },
+  };
+
   const auto: Record<string, () => Omit<Result, "rule" | "evidence">> = {
     R01: () => {
       const { deed_date, gaw_registered_at } = data.waqf;
@@ -93,7 +113,15 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
       const exp = data.waqf.gaw_certificate_expires;
       if (!exp) return { status: "missing", value: 0, note: "أدخل تاريخ انتهاء شهادة التسجيل." };
       const left = Math.round((d(exp) - t) / DAY);
-      return left >= 0 ? { status: "met", value: 1, note: `الشهادة سارية، تنتهي بعد ${left} يوماً.` } : { status: "expired", value: 0, note: `انتهت الشهادة منذ ${-left} يوماً.` };
+      if (left < 0) return { status: "expired", value: 0, note: `انتهت الشهادة منذ ${-left} يوماً.` };
+      const updates = recent("registration_update", 365);
+      const late = updates.filter(isLate).length;
+      const cert = `الشهادة سارية، تنتهي بعد ${left} يوماً.`;
+      if (!updates.length) return { status: "met", value: 1, note: `${cert} لا تحديثات مستحقة للهيئة خلال 12 شهراً.` };
+      if (!late) return { status: "met", value: 1, note: `${cert} ${updates.length} تحديث للهيئة في موعده أو لم يحل موعده.` };
+      // The certificate counts as one item, each update as another
+      const v = (1 + updates.length - late) / (1 + updates.length);
+      return { status: "partial", value: v, note: `${cert} ${late} من ${updates.length} تحديث للهيئة تجاوز مهلة 15 يوم عمل.` };
     },
     R03: () => share(liveAssets.filter((a) => a.deed_number && a.gaw_asset_ref).length, liveAssets.length, "أصل لها رقم صك وتسجيل لدى الهيئة.", "لا أصول مسجلة."),
     R04: () => data.accounts.length ? { status: "met", value: 1, note: `${data.accounts.length} حساب قائم باسم الوقف.` } : { status: "missing", value: 0, note: "لا يوجد حساب بنكي مسجل في ملف الوقف." },
@@ -167,7 +195,9 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
     },
     R26: () => {
       const enc = data.assets.filter((a) => a.encumbrance && a.encumbrance !== "none");
-      return share(enc.filter((a) => a.encumbrance_court_ref).length, enc.length, "أصل مرهون أو مستبدل له إذن محكمة.", "");
+      // Notices exist only for encumbrances made after deadlines were tracked; older ones are judged on the court permission
+      const noticeLate = (id: string) => data.deadlines.some((x) => x.kind === "encumbrance_notice" && x.source_id === id && x.status !== "cancelled" && isLate(x));
+      return share(enc.filter((a) => a.encumbrance_court_ref && !noticeLate(a.id)).length, enc.length, "أصل مرهون أو مستبدل له إذن محكمة وأُبلغت الهيئة في موعده.", "");
     },
     R30: () => {
       const old = liveAssets.filter((a) => ["real_estate", "agricultural"].includes(a.category) && d(a.created_at) <= t - 730 * DAY);
@@ -183,6 +213,8 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
     const evidence = data.evidence.filter((e) => e.rule_code === rule.code);
     if (!applies(rule)) return { rule, status: "na", value: 0, note: rule.scope === "has_products" ? "لا تنطبق ما لم يكن للوقف منتج استثماري معتمد." : "لا تنطبق على هذا الوقف.", evidence };
     if (rule.basis === "auto" && auto[rule.code]) return { rule, ...auto[rule.code](), evidence };
+    const own = checked[rule.code]?.();
+    if (own) return { rule, ...own, evidence };
     const current = evidence.filter((e) =>
       (!e.valid_until || d(e.valid_until) >= t) && (!rule.freshMonths || d(e.evidence_date) >= t - rule.freshMonths * 30.5 * DAY));
     if (current.length) return { rule, status: "met", value: 1, note: `دليل ساري: ${current[0].title}`, evidence };

@@ -13,23 +13,29 @@ export default async function CalendarPage() {
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
 
-  const [{ data: tasks }, { data: contracts }, { data: meetings }, { data: distributions }] = await Promise.all([
+  const [{ data: tasks }, { data: contracts }, { data: meetings }, { data: distributions }, { data: gaw }, { data: certs }] = await Promise.all([
     scopeQuery(supabase.from("maintenance_tasks").select("id, title, due_date, status").eq("status", "open"), scope),
     scopeQuery(supabase.from("contracts").select("id, counterparty, end_date, status").eq("status", "active"), scope),
     scopeQuery(supabase.from("meetings").select("id, title, meeting_date, status").neq("status", "documented"), scope),
     scopeQuery(supabase.from("distributions").select("id, total_amount, distribution_date"), scope),
+    scopeQuery(supabase.from("gaw_deadlines").select("id, title, due_date").eq("status", "open"), scope),
+    (scope && scope !== "all" ? supabase.from("waqfs").select("name, gaw_certificate_expires").eq("id", scope) : supabase.from("waqfs").select("name, gaw_certificate_expires")).not("gaw_certificate_expires", "is", null),
   ]);
 
   const events: Event[] = [
     ...(tasks || []).filter(t => t.due_date).map(t => ({ date: new Date(t.due_date), title: `مهمة: ${t.title}`, kind: "صيانة", color: "#F59E0B", href: "/dashboard/tasks" })),
     ...(contracts || []).filter(c => c.end_date).map(c => ({ date: new Date(c.end_date), title: `انتهاء عقد: ${c.counterparty}`, kind: "عقود", color: "#3B82F6", href: "/dashboard/contracts" })),
     ...(meetings || []).map(m => ({ date: new Date(m.meeting_date), title: `اجتماع: ${m.title}`, kind: "حوكمة", color: "#8561AD", href: "/dashboard/meetings" })),
+    ...(gaw || []).map(g => ({ date: new Date(g.due_date), title: `للهيئة: ${g.title}`, kind: "الهيئة", color: "#B42318", href: "/dashboard/deadlines" })),
+    ...(certs || []).map(c => ({ date: new Date(c.gaw_certificate_expires), title: `انتهاء شهادة تسجيل ${c.name}`, kind: "الهيئة", color: "#B42318", href: "/dashboard/deadlines" })),
     ...(distributions || []).map(d => ({ date: new Date(d.distribution_date), title: `توزيعة بمبلغ ${Number(d.total_amount).toLocaleString()} ر.س`, kind: "توزيعات", color: "#10B981", href: "/dashboard/finance/distributions" })),
   ].sort((a, b) => a.date.getTime() - b.date.getTime());
 
   const now = new Date(); now.setHours(0, 0, 0, 0);
-  const upcoming = events.filter(e => e.date >= now);
-  const past = events.filter(e => e.date < now).reverse();
+  // An open GAW deadline that has passed is still owed: it stays at the top of the upcoming list
+  const lateGaw = events.filter(e => e.kind === "الهيئة" && e.date < now).map(e => ({ ...e, title: `متأخر — ${e.title}` }));
+  const upcoming = [...lateGaw, ...events.filter(e => e.date >= now)];
+  const past = events.filter(e => e.date < now && e.kind !== "الهيئة").reverse();
 
   // تجميع حسب الشهر
   function groupByMonth(list: Event[]) {
@@ -56,12 +62,12 @@ export default async function CalendarPage() {
       <div className={styles.header}>
         <div className={styles.titleInfo}>
           <h1>التقويم التشغيلي</h1>
-          <p>كل المواعيد الحيوية: مهام الصيانة، انتهاء العقود، الاجتماعات، والتوزيعات.</p>
+          <p>كل المواعيد الحيوية: مواعيد الهيئة، مهام الصيانة، انتهاء العقود، الاجتماعات، والتوزيعات.</p>
         </div>
       </div>
 
       <div style={{ display: "flex", gap: "1.25rem", marginTop: "1rem", fontSize: "0.8rem", flexWrap: "wrap" }}>
-        {[["صيانة", "#F59E0B"], ["عقود", "#3B82F6"], ["حوكمة", "#8561AD"], ["توزيعات", "#10B981"]].map(([k, c]) => (
+        {[["الهيئة", "#B42318"], ["صيانة", "#F59E0B"], ["عقود", "#3B82F6"], ["حوكمة", "#8561AD"], ["توزيعات", "#10B981"]].map(([k, c]) => (
           <span key={k} style={{ color: "var(--text-muted)" }}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: "50%", background: c, marginLeft: 5 }} />{k}</span>
         ))}
       </div>
