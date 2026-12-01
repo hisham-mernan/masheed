@@ -10,6 +10,7 @@ export type AccessRow = {
   tier: number | null;
   package_id: string | null;
   package_ends_at: string | null;
+  is_beneficiary?: boolean | null;
 };
 
 export type Access = {
@@ -20,6 +21,7 @@ export type Access = {
   daysLeft: number;
   hasWaqf: boolean;
   onboarded: boolean;
+  beneficiary: boolean;      // a beneficiary's portal login: no dashboard at all
 };
 
 const DAY = 86_400_000;
@@ -27,8 +29,8 @@ const daysUntil = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date
 
 // The trial opens the Basic package (tier 1); a paid package opens its own tier.
 export function computeAccess(row: AccessRow | null): Access {
-  if (!row) return { state: "expired", tier: 0, endsAt: null, packageId: null, daysLeft: 0, hasWaqf: false, onboarded: true };
-  const base = { hasWaqf: !!row.waqf_id, onboarded: row.is_admin || row.has_waqf !== null || !!row.waqf_id };
+  if (!row) return { state: "expired", tier: 0, endsAt: null, packageId: null, daysLeft: 0, hasWaqf: false, onboarded: true, beneficiary: false };
+  const base = { hasWaqf: !!row.waqf_id, onboarded: row.is_admin || row.has_waqf !== null || !!row.waqf_id, beneficiary: !!row.is_beneficiary };
   if (row.is_admin) return { ...base, state: "admin", tier: 9, endsAt: null, packageId: null, daysLeft: 0 };
   if (row.tier) return { ...base, state: "active", tier: row.tier, endsAt: row.package_ends_at, packageId: row.package_id, daysLeft: daysUntil(row.package_ends_at) };
   if (row.trial_ends_at && new Date(row.trial_ends_at).getTime() > Date.now())
@@ -49,6 +51,7 @@ export function requiredTier(path: string) {
 
 // Where a dashboard request must go instead, or null to let it through
 export function gate(path: string, a: Access): string | null {
+  if (a.beneficiary) return "/portal";
   if (a.state === "admin") return null;
   if (!a.onboarded) return under(path, "/dashboard/onboarding") ? null : "/dashboard/onboarding";
   if (ALWAYS_OPEN.some((p) => under(path, p))) return null;

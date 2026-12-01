@@ -41,11 +41,13 @@ export default async function proxy(request: NextRequest) {
   }
 
   const isDashboardRoute = request.nextUrl.pathname.startsWith('/dashboard');
+  // The beneficiary portal needs a login, except the page that creates one from an invite
+  const isPortalRoute = (path === '/portal' || path.startsWith('/portal/')) && !path.startsWith('/portal/join');
   const isLoginRoute = request.nextUrl.pathname === '/login';
   const isRegisterRoute = request.nextUrl.pathname === '/register';
 
   // Redirect unauthenticated users away from dashboard
-  if (isDashboardRoute && !user) {
+  if ((isDashboardRoute || isPortalRoute) && !user) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     return NextResponse.redirect(url);

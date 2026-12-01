@@ -16,7 +16,7 @@ export type ComplianceData = {
   nazirs: { national_id: string | null; saudi_resident: boolean; appointment_ref: string | null; appointment_court: string | null }[];
   accounts: { purpose: string }[];
   assets: { id: string; status: string; category: string; created_at: string; deed_number: string | null; gaw_asset_ref: string | null; valuation_date: string | null; asset_class: string | null; encumbrance: string | null; encumbrance_court_ref: string | null }[];
-  beneficiaries: { national_id: string | null; nationality: string | null; birth_date: string | null; address: string | null; iban: string | null; verified_at: string | null; beneficiary_class: string | null; shares_owned: number | null }[];
+  beneficiaries: { id: string; national_id: string | null; nationality: string | null; birth_date: string | null; address: string | null; iban: string | null; verified_at: string | null; beneficiary_class: string | null; shares_owned: number | null }[];
   transactions: { type: string; is_yield: boolean | null; amount: number; transaction_date: string | null; bank_account_id: string | null; asset_id: string | null }[];
   distributions: { distribution_date: string | null; status: string }[];
   contracts: { related_party: boolean; disclosed_to_gaw_at: string | null }[];
@@ -24,6 +24,10 @@ export type ComplianceData = {
   decisions: { reason: string | null; impact_analysis: string | null }[];
   evidence: Evidence[];
   deadlines: Deadline[];
+  unpaidPayouts: { beneficiary_id: string; created_at: string }[];
+  benRequests: { status: string; due_date: string; responded_at: string | null; created_at: string }[];
+  portalUsers: number;
+  statements: { published_at: string }[];
 };
 export type Deadline = { kind: string; status: string; opened_on: string; due_date: string; filed_on: string | null; source_id: string | null };
 
@@ -90,6 +94,22 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
 
   // Evidence rules the system can also judge from its own records; returns null to fall back to evidence
   const checked: Record<string, () => Omit<Result, "rule" | "evidence"> | null> = {
+    R12: () => {
+      // Requests in the last 12 months (and any still open), against the waqf's adopted reply period
+      const reqs = data.benRequests.filter((x) => x.status === "open" || d(x.created_at) >= t - 365 * DAY);
+      const answeredDay = (x: { responded_at: string | null }) => (x.responded_at ? d(ymd(Date.parse(x.responded_at) + 3 * 3600_000)) : null);
+      const late = reqs.filter((x) => (x.status === "open" ? d(x.due_date) < t : (answeredDay(x) ?? 0) > d(x.due_date))).length;
+      if (reqs.length) {
+        const r = share(reqs.length - late, reqs.length, "", "");
+        return { ...r, note: late ? `${late} من ${reqs.length} طلب للمستفيدين خلال 12 شهراً تجاوز مدة الرد المعتمدة.` : `رُدّ على ${reqs.length} طلب للمستفيدين في المدة المعتمدة، عبر بوابة المستفيد.` };
+      }
+      if (data.portalUsers > 0) return { status: "met", value: 1, note: `بوابة المستفيد مفعّلة لـ ${data.portalUsers} مستفيد، ولا طلبات خلال 12 شهراً.` };
+      return null;
+    },
+    R13: () => {
+      const recent = data.statements.filter((x) => d(x.published_at.slice(0, 10)) >= t - 15 * 30.5 * DAY);
+      return recent.length ? { status: "met", value: 1, note: `نُشرت قائمة للمستفيدين في بوابتهم بتاريخ ${recent[0].published_at.slice(0, 10)}.` } : null;
+    },
     R29: () => {
       const reqs = recent("gaw_request", 365);
       const overdue = reqs.filter((x) => x.status === "open" && d(x.due_date) < t).length;
@@ -129,7 +149,17 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
       const recent = data.transactions.filter((x) => x.transaction_date && d(x.transaction_date) >= t - 365 * DAY);
       return share(recent.filter((x) => x.bank_account_id).length, recent.length, "معاملة في آخر 12 شهراً مرتبطة بحساب للوقف.", "لا معاملات في آخر 12 شهراً.");
     },
-    R07: () => share(data.beneficiaries.filter((b) => b.iban).length, data.beneficiaries.length, "مستفيد نشط له آيبان مسجل للصرف.", "لا مستفيدون نشطون."),
+    R07: () => {
+      // Payable: an IBAN to pay into, and nothing allocated to them left untransferred for over 30 days
+      const stale = new Set(data.unpaidPayouts.filter((p) => d(p.created_at) < t - 30 * DAY).map((p) => p.beneficiary_id));
+      const ok = data.beneficiaries.filter((b) => b.iban && !stale.has(b.id)).length;
+      const r = share(ok, data.beneficiaries.length, "", "لا مستفيدون نشطون.");
+      if (r.status === "na") return r;
+      const noIban = data.beneficiaries.filter((b) => !b.iban).length;
+      const owed = data.beneficiaries.filter((b) => stale.has(b.id)).length;
+      const parts = [noIban && `${noIban} بلا آيبان`, owed && `${owed} له مستحق لم يُحوَّل منذ أكثر من 30 يوماً`].filter(Boolean).join("، ");
+      return { ...r, note: `${ok} من ${data.beneficiaries.length} مستفيد نشط يُصرف له دون تأخير.${parts ? ` ${parts}.` : ""}` };
+    },
     R08: () => {
       // Latest financial year whose distribution deadline (deed schedule, default 3 months) has passed
       const after = data.waqf.distribution_months || 3;
