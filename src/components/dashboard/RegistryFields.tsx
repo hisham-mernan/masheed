@@ -46,7 +46,8 @@ export function AssetRegistryFields({ asset = {} }: { asset?: Asset }) {
 
 type Beneficiary = { nationality?: string | null; birth_date?: string | null; id_expiry?: string | null; address?: string | null; iban?: string | null; beneficiary_class?: string | null; verified_at?: string | null };
 
-export function BeneficiaryIdentityFields({ b = {} }: { b?: Beneficiary }) {
+export function BeneficiaryIdentityFields({ b = {}, classes = [] }: { b?: Beneficiary; classes?: string[] }) {
+  const options = b.beneficiary_class && !classes.includes(b.beneficiary_class) ? [...classes, b.beneficiary_class] : classes;
   return (
     <fieldset style={{ border: 0, padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: "1rem" }}>
       <legend style={legend}>بيانات المستفيد الحقيقي والتحقق</legend>
@@ -54,7 +55,14 @@ export function BeneficiaryIdentityFields({ b = {} }: { b?: Beneficiary }) {
         <Field label="الجنسية"><input name="nationality" defaultValue={b.nationality || ""} maxLength={60} style={inputStyle} /></Field>
         <Field label="تاريخ الميلاد"><input name="birth_date" type="date" defaultValue={b.birth_date || ""} style={inputStyle} /></Field>
         <Field label="انتهاء الهوية"><input name="id_expiry" type="date" defaultValue={b.id_expiry || ""} style={inputStyle} /></Field>
-        <Field label="فئة الاستحقاق" hint="كما في شرط الواقف"><input name="beneficiary_class" defaultValue={b.beneficiary_class || ""} maxLength={80} placeholder="مثال: الذرية، طلاب العلم" style={inputStyle} /></Field>
+        <Field label="فئة الاستحقاق" hint="مصرفه من الصك">
+          {options.length ? (
+            <select name="beneficiary_class" defaultValue={b.beneficiary_class || ""} style={inputStyle}>
+              <option value="">— اختر المصرف —</option>
+              {options.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          ) : <input name="beneficiary_class" defaultValue={b.beneficiary_class || ""} maxLength={80} placeholder="سجّل مصارف الوقف في صفحة الصك أولاً" style={inputStyle} />}
+        </Field>
         <Field label="آيبان المستفيد"><input name="iban" dir="ltr" defaultValue={b.iban || ""} placeholder="SA0000000000000000000000" style={inputStyle} /></Field>
         <Field label="تاريخ آخر تحقق من البيانات"><input name="verified_at" type="date" defaultValue={b.verified_at || ""} style={inputStyle} /></Field>
       </div>

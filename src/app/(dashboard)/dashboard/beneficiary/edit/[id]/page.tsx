@@ -12,6 +12,9 @@ export default async function EditBeneficiaryPage({ params }: { params: Promise<
   if (!["admin", "supervisor"].includes(profile?.role || "")) redirect("/dashboard/beneficiary");
 
   const { data: beneficiary } = await supabase.from("beneficiaries").select("*").eq("id", id).single();
+  const { data: purposes } = beneficiary
+    ? await supabase.from("waqf_purposes").select("name").eq("waqf_id", beneficiary.waqf_id).eq("status", "active").order("created_at")
+    : { data: null };
   if (!beneficiary) notFound();
 
   const { data: payouts } = await supabase
@@ -26,7 +29,7 @@ export default async function EditBeneficiaryPage({ params }: { params: Promise<
       <p style={{ color: "var(--text-muted)", marginBottom: "2rem" }}>تعديل البيانات والحالة + سجل المدفوعات المستلمة.</p>
 
       <div className="glass-card" style={{ padding: "2rem", marginBottom: "2rem" }}>
-        <EditBeneficiaryForm beneficiary={beneficiary} />
+        <EditBeneficiaryForm beneficiary={beneficiary} classes={(purposes || []).map((p) => p.name)} />
       </div>
 
       <div className="glass-card" style={{ padding: "2rem" }}>

@@ -137,3 +137,114 @@ export async function removeRelatedParty(id: string) {
   revalidatePath("/dashboard/settings");
   return { success: true };
 }
+
+// ── Deed: purposes, founder's conditions, amendments and the yearly condition log ──
+const CATEGORIES = ["distribution", "nazirship", "investment", "asset", "beneficiary", "other"];
+const deedDone = (message: string): FormState => {
+  revalidatePath("/dashboard/deed");
+  revalidatePath("/dashboard/compliance/rules");
+  return { status: "ok", message };
+};
+
+export async function saveDeedSchedule(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const month = Number(text(fd, "fiscal_year_end_month", 2)), after = Number(text(fd, "distribution_months", 2));
+  if (!(month >= 1 && month <= 12) || !(after >= 1 && after <= 12)) return { status: "error", message: "اختر الشهر والمدة" };
+  const { error } = await ctx.supabase.from("waqfs").update({ fiscal_year_end_month: month, distribution_months: after }).eq("id", ctx.waqfId);
+  if (error) return { status: "error", message: "تعذّر الحفظ" };
+  return deedDone("حُفظت السنة المالية وموعد التوزيع");
+}
+
+export async function addPurpose(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const name = text(fd, "name", 80);
+  const pctRaw = toLatin(text(fd, "share_pct", 10));
+  const pct = pctRaw ? Number(pctRaw) : null;
+  if (name.length < 2) return { status: "error", message: "اكتب اسم المصرف كما في الصك" };
+  if (pct !== null && !(pct > 0 && pct <= 100)) return { status: "error", message: "النسبة بين 0 و100" };
+  if (pct !== null) {
+    const { data: rows } = await ctx.supabase.from("waqf_purposes").select("share_pct").eq("waqf_id", ctx.waqfId).eq("status", "active");
+    const used = (rows || []).reduce((s, r) => s + Number(r.share_pct || 0), 0);
+    if (used + pct > 100.001) return { status: "error", message: `مجموع النسب سيتجاوز 100% (المستخدم ${used}%)` };
+  }
+  const { error } = await ctx.supabase.from("waqf_purposes").insert({ waqf_id: ctx.waqfId, name, share_pct: pct, description: opt(fd, "description", 1000) });
+  if (error) return { status: "error", message: error.code === "23505" ? "يوجد مصرف بهذا الاسم" : "تعذّر إضافة المصرف" };
+  return deedDone("أُضيف المصرف");
+}
+
+export async function removePurpose(id: string) {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { error: ctx.error };
+  const { error } = await ctx.supabase.from("waqf_purposes").update({ status: "removed" }).eq("id", id).eq("waqf_id", ctx.waqfId);
+  if (error) return { error: "تعذّرت الإزالة" };
+  revalidatePath("/dashboard/deed");
+  return { success: true };
+}
+
+export async function addCondition(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const clause = Number(toLatin(text(fd, "clause_no", 4)));
+  const body = text(fd, "text", 2000);
+  const category = text(fd, "category", 20);
+  if (!Number.isInteger(clause) || clause < 1) return { status: "error", message: "رقم البند عدد صحيح" };
+  if (body.length < 5) return { status: "error", message: "اكتب نص الشرط كما في الصك" };
+  if (!CATEGORIES.includes(category)) return { status: "error", message: "اختر نوع الشرط" };
+  const { error } = await ctx.supabase.from("waqf_conditions").insert({ waqf_id: ctx.waqfId, clause_no: clause, text: body, category });
+  if (error) return { status: "error", message: error.code === "23505" ? "يوجد بند بهذا الرقم" : "تعذّر إضافة الشرط" };
+  return deedDone("أُضيف الشرط");
+}
+
+export async function removeCondition(id: string) {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { error: ctx.error };
+  const { error } = await ctx.supabase.from("waqf_conditions").update({ status: "removed" }).eq("id", id).eq("waqf_id", ctx.waqfId);
+  if (error) return { error: "تعذّرت الإزالة" };
+  revalidatePath("/dashboard/deed");
+  return { success: true };
+}
+
+export async function addAmendment(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const kind = text(fd, "kind", 20), by = text(fd, "decided_by", 10);
+  const decidedAt = date(fd, "decided_at"), reason = text(fd, "reason", 2000), courtRef = opt(fd, "court_ref", 60);
+  const conditionId = text(fd, "condition_id", 40) || null;
+  if (!["amendment", "interpretation", "reconciliation"].includes(kind) || !["founder", "court"].includes(by)) return { status: "error", message: "اختر النوع وجهة القرار" };
+  if (!decidedAt) return { status: "error", message: "حدد تاريخ القرار" };
+  if (reason.length < 5) return { status: "error", message: "اكتب سبب القرار" };
+  if (by === "court" && !courtRef) return { status: "error", message: "قرار المحكمة يحتاج رقمه" };
+  const { error } = await ctx.supabase.from("waqf_deed_amendments").insert({
+    waqf_id: ctx.waqfId, condition_id: conditionId, kind, decided_by: by, decided_at: decidedAt, reason, court_ref: courtRef, new_deed_ref: opt(fd, "new_deed_ref", 60),
+  });
+  if (error) return { status: "error", message: "تعذّر تسجيل القرار" };
+  // An amended clause is kept for the record and marked as amended; the new wording is added as its own clause
+  if (kind === "amendment" && conditionId) {
+    await ctx.supabase.from("waqf_conditions").update({ status: "amended" }).eq("id", conditionId).eq("waqf_id", ctx.waqfId).eq("status", "active");
+  }
+  return deedDone("سُجّل القرار");
+}
+
+// One row per active condition for the chosen financial year
+export async function saveConditionLog(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireWaqfAdmin();
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const year = Number(text(fd, "fiscal_year", 4));
+  if (!(year >= 2000 && year <= 2100)) return { status: "error", message: "سنة غير صالحة" };
+  const { data: conditions } = await ctx.supabase.from("waqf_conditions").select("id, clause_no").eq("waqf_id", ctx.waqfId).eq("status", "active");
+  const rows = [];
+  for (const c of conditions || []) {
+    const v = text(fd, `applied_${c.id}`, 5);
+    if (!v) continue;
+    const applied = v === "yes";
+    const reason = opt(fd, `reason_${c.id}`, 2000);
+    if (!applied && !reason) return { status: "error", message: `اكتب سبب عدم تطبيق البند ${c.clause_no}` };
+    rows.push({ waqf_id: ctx.waqfId, condition_id: c.id, fiscal_year: year, applied, reason, amendment_id: text(fd, `amendment_${c.id}`, 40) || null });
+  }
+  if (!rows.length) return { status: "error", message: "حدد حالة بند واحد على الأقل" };
+  const { error } = await ctx.supabase.from("waqf_condition_log").upsert(rows, { onConflict: "condition_id,fiscal_year" });
+  if (error) return { status: "error", message: "تعذّر حفظ السجل" };
+  return deedDone(`حُفظ سجل تطبيق الشروط لعام ${year}`);
+}

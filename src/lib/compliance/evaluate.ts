@@ -8,11 +8,15 @@ export type Evidence = { id: string; rule_code: string; kind: string; title: str
 export type Result = { rule: Rule; status: Status; value: number; note: string; evidence: Evidence[] };
 
 export type ComplianceData = {
-  waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; purposes: string | null };
+  waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; total_shares: number | null; fiscal_year_end_month: number | null; distribution_months: number | null };
+  purposes: { name: string; share_pct: number | null }[];
+  conditions: { id: string; clause_no: number }[];
+  amendments: { id: string; decided_by: string; court_ref: string | null }[];
+  conditionLog: { condition_id: string; fiscal_year: number; applied: boolean; reason: string | null; amendment_id: string | null }[];
   nazirs: { national_id: string | null; saudi_resident: boolean; appointment_ref: string | null; appointment_court: string | null }[];
   accounts: { purpose: string }[];
   assets: { id: string; status: string; category: string; created_at: string; deed_number: string | null; gaw_asset_ref: string | null; valuation_date: string | null; asset_class: string | null; encumbrance: string | null; encumbrance_court_ref: string | null }[];
-  beneficiaries: { national_id: string | null; nationality: string | null; birth_date: string | null; address: string | null; iban: string | null; verified_at: string | null }[];
+  beneficiaries: { national_id: string | null; nationality: string | null; birth_date: string | null; address: string | null; iban: string | null; verified_at: string | null; beneficiary_class: string | null; shares_owned: number | null }[];
   transactions: { type: string; is_yield: boolean | null; amount: number; transaction_date: string | null; bank_account_id: string | null; asset_id: string | null }[];
   distributions: { distribution_date: string | null; status: string }[];
   contracts: { related_party: boolean; disclosed_to_gaw_at: string | null }[];
@@ -30,6 +34,19 @@ function workingDays(from: string, to: string) {
   let n = 0;
   for (let t = d(from) + DAY; t <= d(to); t += DAY) if (new Date(t).getUTCDay() <= 4) n++;
   return n;
+}
+
+// The financial year: ends on the last day of month M. Returns the latest year whose end
+// (plus `after` months, when given) has passed, as {label, start, end, deadline} in ms.
+export function closedFiscalYear(t: number, endMonth: number, afterMonths = 0) {
+  const now = new Date(t);
+  for (let y = now.getUTCFullYear(); y > now.getUTCFullYear() - 3; y--) {
+    const end = Date.UTC(y, endMonth, 0);                     // day 0 of the next month = last day of endMonth
+    const deadline = Date.UTC(y, endMonth + afterMonths, 0);
+    if ((afterMonths ? deadline : end) < t) return { label: y, start: Date.UTC(y - 1, endMonth, 1), end, deadline };
+  }
+  const y = now.getUTCFullYear() - 3;
+  return { label: y, start: Date.UTC(y - 1, endMonth, 1), end: Date.UTC(y, endMonth, 0), deadline: Date.UTC(y, endMonth + afterMonths, 0) };
 }
 
 // A share-of-items rule: all pass → met, none → failed, some → partial
@@ -86,13 +103,52 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
     },
     R07: () => share(data.beneficiaries.filter((b) => b.iban).length, data.beneficiaries.length, "مستفيد نشط له آيبان مسجل للصرف.", "لا مستفيدون نشطون."),
     R08: () => {
-      // Last closed calendar year whose 3-month deadline has passed
-      const now = new Date(t);
-      const y = now.getUTCMonth() >= 3 ? now.getUTCFullYear() - 1 : now.getUTCFullYear() - 2;
-      const from = Date.UTC(y, 0, 1), deadline = Date.UTC(y + 1, 2, 31);
-      if (yieldIncome(from, Date.UTC(y, 11, 31)) <= 0) return { status: "na", value: 0, note: `لا ريع مسجل في ${y}.` };
-      const ok = data.distributions.some((x) => x.status === "completed" && x.distribution_date && d(x.distribution_date) >= from && d(x.distribution_date) <= deadline);
-      return ok ? { status: "met", value: 1, note: `وُزّع ريع ${y} قبل نهاية مارس ${y + 1}.` } : { status: "failed", value: 0, note: `لا توزيع منفذ لريع ${y} حتى نهاية مارس ${y + 1}.` };
+      // Latest financial year whose distribution deadline (deed schedule, default 3 months) has passed
+      const after = data.waqf.distribution_months || 3;
+      const fy = closedFiscalYear(t, data.waqf.fiscal_year_end_month || 12, after);
+      const due = ymd(fy.deadline);
+      if (yieldIncome(fy.start, fy.end) <= 0) return { status: "na", value: 0, note: `لا ريع مسجل في السنة المالية ${fy.label}.` };
+      const ok = data.distributions.some((x) => x.status === "completed" && x.distribution_date && d(x.distribution_date) >= fy.start && d(x.distribution_date) <= fy.deadline);
+      return ok ? { status: "met", value: 1, note: `وُزّع ريع السنة المالية ${fy.label} قبل ${due}.` } : { status: "failed", value: 0, note: `لا توزيع منفذ لريع السنة المالية ${fy.label} حتى ${due}.` };
+    },
+    R06: () => {
+      // Structural check: beneficiaries' shares per purpose match the deed's shares (payouts follow shares)
+      const purposes = data.purposes;
+      if (!purposes.length) return { status: "missing", value: 0, note: "سجّل مصارف الوقف وحصصها من الصك في صفحة الصك والشروط." };
+      const names = new Set(purposes.map((p) => p.name.trim().toLowerCase()));
+      const unclassified = data.beneficiaries.filter((b) => !b.beneficiary_class || !names.has(b.beneficiary_class.trim().toLowerCase())).length;
+      const total = Number(data.waqf.total_shares || 0);
+      const withShare = purposes.filter((p) => p.share_pct !== null);
+      const matching = withShare.filter((p) => {
+        const held = data.beneficiaries.filter((b) => b.beneficiary_class?.trim().toLowerCase() === p.name.trim().toLowerCase()).reduce((s, b) => s + Number(b.shares_owned || 0), 0);
+        return total > 0 && Math.abs((held / total) * 100 - Number(p.share_pct)) <= 0.5;
+      }).length;
+      const items = withShare.length + (unclassified ? 1 : 0);
+      if (!items) return { status: "met", value: 1, note: "لا حصص محددة في الصك، وكل المستفيدين مصنفون على مصارفه." };
+      // Unclassified beneficiaries count as one more failing item
+      const r = share(matching, items, "", "");
+      const note = `${matching} من ${withShare.length} مصارف تطابق أسهم مستفيديها حصتها في الصك.${unclassified ? ` ${unclassified} مستفيد غير مصنف على مصرف.` : ""}`;
+      return { ...r, note };
+    },
+    R09: () => {
+      if (!data.conditions.length) return { status: "missing", value: 0, note: "سجّل شروط الواقف في صفحة الصك والشروط." };
+      const fy = closedFiscalYear(t, data.waqf.fiscal_year_end_month || 12);
+      const log = data.conditionLog.filter((l) => l.fiscal_year === fy.label);
+      const missing = data.conditions.filter((c) => !log.some((l) => l.condition_id === c.id)).length;
+      if (missing) return { status: "missing", value: 0, note: `أكمل سجل تطبيق الشروط للسنة المالية ${fy.label} (${missing} بند دون حالة).` };
+      const departures = log.filter((l) => !l.applied);
+      const authorised = departures.filter((l) => {
+        const a = data.amendments.find((x) => x.id === l.amendment_id);
+        return a && (a.decided_by === "founder" || a.court_ref);
+      }).length;
+      if (!departures.length) return { status: "met", value: 1, note: `طُبقت كل الشروط في السنة المالية ${fy.label}.` };
+      return share(authorised, departures.length, `خروج عن شرط في ${fy.label} له قرار محكمة أو تفسير من الواقف.`, "");
+    },
+    G02: () => {
+      if (!data.conditions.length) return { status: "missing", value: 0, note: "سجّل شروط الواقف أولاً." };
+      const fy = closedFiscalYear(t, data.waqf.fiscal_year_end_month || 12);
+      const logged = data.conditions.filter((c) => data.conditionLog.some((l) => l.condition_id === c.id && l.fiscal_year === fy.label && (l.applied || l.reason))).length;
+      return share(logged, data.conditions.length, `شرط موثق تطبيقه أو سبب عدم تطبيقه في ${fy.label}.`, "");
     },
     R10: () => share(data.beneficiaries.filter((b) => b.national_id && b.nationality && b.birth_date && b.address && b.iban).length, data.beneficiaries.length, "مستفيد نشط بياناته مكتملة.", "لا مستفيدون نشطون."),
     R11: () => share(data.beneficiaries.filter((b) => b.verified_at && d(b.verified_at) >= t - 365 * DAY).length, data.beneficiaries.length, "مستفيد نشط تُحقق من بياناته خلال 12 شهراً.", "لا مستفيدون نشطون."),
