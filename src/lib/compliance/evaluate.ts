@@ -8,6 +8,7 @@ export type Evidence = { id: string; rule_code: string; kind: string; title: str
 export type Result = { rule: Rule; status: Status; value: number; note: string; evidence: Evidence[] };
 
 export type ComplianceData = {
+  holidays?: string[];          // official holidays (YYYY-MM-DD), skipped when counting working days
   waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; total_shares: number | null; fiscal_year_end_month: number | null; distribution_months: number | null; board_meetings_per_year?: number | null };
   purposes: { name: string; share_pct: number | null }[];
   conditions: { id: string; clause_no: number }[];
@@ -40,10 +41,11 @@ const DAY = 86_400_000;
 const d = (iso: string) => new Date(iso.slice(0, 10) + "T00:00:00Z").getTime();
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-// Working days (Sunday–Thursday) after one date up to and including another
-function workingDays(from: string, to: string) {
+// Working days (Sunday–Thursday, not official holidays) after one date up to and including another
+function workingDays(from: string, to: string, holidays: string[] = []) {
+  const off = new Set(holidays);
   let n = 0;
-  for (let t = d(from) + DAY; t <= d(to); t += DAY) if (new Date(t).getUTCDay() <= 4) n++;
+  for (let t = d(from) + DAY; t <= d(to); t += DAY) if (new Date(t).getUTCDay() <= 4 && !off.has(ymd(t))) n++;
   return n;
 }
 
@@ -159,7 +161,7 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
     R01: () => {
       const { deed_date, gaw_registered_at } = data.waqf;
       if (!deed_date || !gaw_registered_at) return { status: "missing", value: 0, note: "أدخل تاريخ الصك وتاريخ التسجيل في ملف الوقف." };
-      const n = workingDays(deed_date, gaw_registered_at);
+      const n = workingDays(deed_date, gaw_registered_at, data.holidays);
       return n <= 30 ? { status: "met", value: 1, note: `سُجّل بعد ${n} يوم عمل من الصك.` } : { status: "failed", value: 0, note: `سُجّل بعد ${n} يوم عمل من الصك، والمهلة 30.` };
     },
     R02: () => {

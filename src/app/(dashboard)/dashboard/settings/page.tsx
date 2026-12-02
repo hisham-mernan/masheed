@@ -4,6 +4,7 @@ import { getWaqfScope } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
 import WaqfProfileForm, { type WaqfProfile } from "@/components/dashboard/WaqfProfileForm";
 import { assetsTotal, computedTier, effectiveTier } from "@/lib/compliance/tier";
+import { loadHolidays, workingDaysLeft } from "@/lib/deadlines";
 import AdminForm from "@/components/platform/AdminForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
 import { PageHead, Pill, s } from "@/components/platform/ui";
@@ -17,15 +18,6 @@ const CHECK: Record<string, [string, string]> = { ok: ["مكتمل", "pOk"], war
 const ACTIVE: Record<string, [string, string]> = { active: ["قائم", "pOk"], ended: ["منتهية", "pOff"], closed: ["مغلق", "pOff"] };
 
 const day = (iso: string) => new Date(iso + "T00:00:00Z");
-// Working days (Sunday–Thursday) after one date up to and including another
-function workingDaysBetween(from: string, to: string) {
-  let n = 0;
-  for (let d = day(from); d < day(to);) {
-    d = new Date(d.getTime() + 86_400_000);
-    if (d.getUTCDay() <= 4) n++;
-  }
-  return n;
-}
 const fmtDate = (iso: string | null) => iso ? day(iso).toLocaleDateString("ar-SA-u-nu-latn", { dateStyle: "medium", timeZone: "UTC" }) : "—";
 
 export default async function SettingsPage() {
@@ -36,6 +28,7 @@ export default async function SettingsPage() {
   const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;
   const canEdit = profile?.role === "admin" || !!profile?.is_platform_admin;
 
+  const hol = await loadHolidays(supabase);
   const [{ data: waqf }, { data: nazirs }, { data: accounts }, { data: related }, { data: assetValues }] = waqfId
     ? await Promise.all([
         supabase.from("waqfs").select("name, total_shares, type, size_tier, registration_number, gaw_registered_at, gaw_certificate_expires, deed_number, deed_date, deed_court, purposes, description").eq("id", waqfId).single(),
@@ -64,7 +57,7 @@ export default async function SettingsPage() {
   const checks: { rule: string; title: string; state: string; note: string }[] = waqf ? [
     (() => {
       if (!waqf.deed_date || !waqf.gaw_registered_at) return { rule: "R01", title: "التسجيل خلال 30 يوم عمل من الصك", state: "missing", note: "أدخل تاريخ الصك وتاريخ التسجيل." };
-      const days = workingDaysBetween(waqf.deed_date, waqf.gaw_registered_at);
+      const days = workingDaysLeft(waqf.deed_date, waqf.gaw_registered_at, hol);
       return { rule: "R01", title: "التسجيل خلال 30 يوم عمل من الصك", state: days <= 30 ? "ok" : "bad", note: `سُجّل بعد ${days} يوم عمل من تاريخ الصك.` };
     })(),
     (() => {

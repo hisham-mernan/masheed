@@ -18,12 +18,18 @@ const d = (iso: string) => new Date(iso.slice(0, 10) + "T00:00:00Z").getTime();
 const ymd = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const riyadhToday = (nowMs: number) => ymd(nowMs + 3 * 3600_000);
 
-// Working days (Sunday–Thursday) from today to a date: negative when it has passed
-export function workingDaysLeft(today: string, due: string) {
+// Working days (Sunday–Thursday, not official holidays) from today to a date: negative when it has passed
+export function workingDaysLeft(today: string, due: string, holidays: ReadonlySet<string> = new Set()) {
   const [a, b, sign] = d(due) >= d(today) ? [d(today), d(due), 1] : [d(due), d(today), -1];
   let n = 0;
-  for (let t = a + DAY; t <= b; t += DAY) if (new Date(t).getUTCDay() <= 4) n++;
+  for (let t = a + DAY; t <= b; t += DAY) if (new Date(t).getUTCDay() <= 4 && !holidays.has(ymd(t))) n++;
   return n * sign;
+}
+
+// Official holidays entered by Masheed (migration 35); empty before it runs
+export async function loadHolidays(db: Db): Promise<Set<string>> {
+  const { data } = await db.from("official_holidays").select("day");
+  return new Set((data || []).map((h: { day: string }) => h.day));
 }
 
 export async function loadStoredDeadlines(db: Db, waqfId: string) {

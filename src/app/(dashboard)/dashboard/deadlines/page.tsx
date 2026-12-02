@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
 import { loadCompliance } from "@/lib/compliance/load";
-import { loadDateItems, loadStoredDeadlines, riyadhToday, workingDaysLeft, type StoredDeadline } from "@/lib/deadlines";
+import { loadDateItems, loadHolidays, loadStoredDeadlines, riyadhToday, workingDaysLeft, type StoredDeadline } from "@/lib/deadlines";
 import { addGawRequest, closeDeadline } from "@/lib/deadline-actions";
 import AdminForm from "@/components/platform/AdminForm";
 import { PageHead, Pill, s } from "@/components/platform/ui";
@@ -14,15 +14,15 @@ const KIND_AR: Record<string, string> = { registration_update: "تحديث بي�
 const RULE_STATUS: Record<string, [string, string]> = { met: ["مستوفاة", "pOk"], partial: ["جزئياً", "pWait"], missing: ["ناقصة", "pOff"], failed: ["غير مستوفاة", "pBad"], expired: ["منتهية", "pBad"], na: ["لا تنطبق", "pOff"] };
 const fmtDate = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("ar-SA-u-nu-latn", { dateStyle: "medium", timeZone: "UTC" });
 
-function DueBadge({ today, due, done }: { today: string; due: string; done?: boolean }) {
+function DueBadge({ today, due, done, hol }: { today: string; due: string; done?: boolean; hol: Set<string> }) {
   if (done) return <span className={`${s.pill} ${s.pOk}`}>منجز</span>;
-  const n = workingDaysLeft(today, due);
+  const n = workingDaysLeft(today, due, hol);
   if (due < today) return <span className={`${s.pill} ${s.pBad}`}>متأخر{n ? ` ${Math.abs(n)} يوم عمل` : ""}</span>;
   if (due === today) return <span className={`${s.pill} ${s.pBad}`}>اليوم</span>;
   return <span className={`${s.pill} ${n <= 5 ? s.pWait : s.pNew}`}>باقٍ {n} يوم عمل</span>;
 }
 
-function OpenRow({ x, today, canClose }: { x: StoredDeadline; today: string; canClose: boolean }) {
+function OpenRow({ x, today, canClose, hol }: { x: StoredDeadline; today: string; canClose: boolean; hol: Set<string> }) {
   return (
     <tr>
       <td>
@@ -33,7 +33,7 @@ function OpenRow({ x, today, canClose }: { x: StoredDeadline; today: string; can
       </td>
       <td className={s.num}>{fmtDate(x.opened_on)}</td>
       <td className={s.num}>{fmtDate(x.due_date)}</td>
-      <td><DueBadge today={today} due={x.due_date} /></td>
+      <td><DueBadge today={today} due={x.due_date} hol={hol} /></td>
       {canClose && (
         <td style={{ minWidth: 230 }}>
           <details>
@@ -75,11 +75,12 @@ export default async function DeadlinesPage() {
 
   const now = nowMs();
   const today = riyadhToday(now);
-  const [{ rows, missingTable }, dates, compliance, { data: waqf }] = await Promise.all([
+  const [{ rows, missingTable }, dates, compliance, { data: waqf }, hol] = await Promise.all([
     loadStoredDeadlines(supabase, waqfId),
     loadDateItems(supabase, waqfId, now),
     loadCompliance(supabase, waqfId, now),
     supabase.from("waqfs").select("gaw_registered_at").eq("id", waqfId).single(),
+    loadHolidays(supabase),
   ]);
   const open = rows.filter((x) => x.status === "open");
   const closed = rows.filter((x) => x.status !== "open").sort((a, b) => b.due_date.localeCompare(a.due_date)).slice(0, 30);
@@ -129,7 +130,7 @@ export default async function DeadlinesPage() {
           <div className={s.tableWrap}>
             <table className={s.table}>
               <thead><tr><th>الموعد</th><th>فُتح</th><th>آخر موعد</th><th>الحالة</th>{canClose && <th></th>}</tr></thead>
-              <tbody>{open.map((x) => <OpenRow key={x.id} x={x} today={today} canClose={canClose} />)}</tbody>
+              <tbody>{open.map((x) => <OpenRow key={x.id} x={x} today={today} canClose={canClose} hol={hol} />)}</tbody>
             </table>
           </div>
         ) : <p className={s.empty}>لا شيء مفتوح للهيئة.</p>}
@@ -163,7 +164,7 @@ export default async function DeadlinesPage() {
                   <td><Link href={x.href} style={{ fontWeight: 700, color: "inherit" }}>{x.title}</Link><div className={s.muted}>{x.detail}</div></td>
                   <td className={s.num}>{x.rule}</td>
                   <td className={s.num}>{x.due ? fmtDate(x.due) : "—"}</td>
-                  <td>{x.due ? <DueBadge today={today} due={x.due} done={x.done} /> : <span className={`${s.pill} ${s.pBad}`}>غير مسجل</span>}</td>
+                  <td>{x.due ? <DueBadge today={today} due={x.due} done={x.done} hol={hol} /> : <span className={`${s.pill} ${s.pBad}`}>غير مسجل</span>}</td>
                 </tr>
               ))}
             </tbody>

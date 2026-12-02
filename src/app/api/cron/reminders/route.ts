@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { claimSend, emailEnabled, emailsOf, finishSend, layout, sendEmail, systemLink } from "@/lib/email";
-import { riyadhToday, workingDaysLeft } from "@/lib/deadlines";
+import { loadHolidays, riyadhToday, workingDaysLeft } from "@/lib/deadlines";
 
 // Daily reminders (Vercel Cron, 05:00 UTC = 08:00 Riyadh). Vercel sends
 // "Authorization: Bearer <CRON_SECRET>". For each waqf, one email to its admins lists the
@@ -15,9 +15,9 @@ type Item = { kind: "gaw_deadline" | "beneficiary_request_due"; id: string; waqf
 
 const STAGE_AR: Record<string, string> = { due_soon: "يحل قريباً", due_tomorrow: "يحل غداً أو اليوم", overdue: "متأخر" };
 
-function stageOf(today: string, due: string) {
+function stageOf(today: string, due: string, hol: Set<string>) {
   if (due < today) return "overdue";
-  const left = workingDaysLeft(today, due);
+  const left = workingDaysLeft(today, due, hol);
   if (left <= 1) return "due_tomorrow";
   if (left <= 5) return "due_soon";
   return null;
@@ -33,15 +33,16 @@ export async function GET(request: NextRequest) {
 
   const db = createAdminClient();
   const today = riyadhToday(Date.now());
+  const hol = await loadHolidays(db);
   const [{ data: deadlines }, { data: requests }] = await Promise.all([
     db.from("gaw_deadlines").select("id, waqf_id, title, due_date").eq("status", "open"),
     db.from("beneficiary_requests").select("id, waqf_id, subject, due_date").eq("status", "open"),
   ]);
 
   const candidates: Item[] = [
-    ...(deadlines || []).map((x) => ({ kind: "gaw_deadline" as const, id: x.id, waqf: x.waqf_id, title: x.title, due: x.due_date, stage: stageOf(today, x.due_date) || "" })),
+    ...(deadlines || []).map((x) => ({ kind: "gaw_deadline" as const, id: x.id, waqf: x.waqf_id, title: x.title, due: x.due_date, stage: stageOf(today, x.due_date, hol) || "" })),
     // Beneficiary requests: only the day before and once overdue
-    ...(requests || []).map((x) => ({ kind: "beneficiary_request_due" as const, id: x.id, waqf: x.waqf_id, title: `طلب مستفيد: ${x.subject}`, due: x.due_date, stage: stageOf(today, x.due_date) || "" }))
+    ...(requests || []).map((x) => ({ kind: "beneficiary_request_due" as const, id: x.id, waqf: x.waqf_id, title: `طلب مستفيد: ${x.subject}`, due: x.due_date, stage: stageOf(today, x.due_date, hol) || "" }))
       .filter((x) => x.stage === "due_tomorrow" || x.stage === "overdue"),
   ].filter((x) => x.stage);
 

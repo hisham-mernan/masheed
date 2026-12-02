@@ -8,7 +8,7 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 // so a platform admin viewing another waqf gets that waqf's data only.
 export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
   const since = (days: number) => new Date(nowMs - days * 86_400_000).toISOString().slice(0, 10);
-  const [waqf, nazirs, accounts, assets, bens, txs, dists, contracts, investments, decisions, evidence, purposes, conditions, amendments, conditionLog, deadlines, unpaid, benRequests, links, statements, board, meetings, followUps, declarations, revival] = await Promise.all([
+  const [waqf, nazirs, accounts, assets, bens, txs, dists, contracts, investments, decisions, evidence, purposes, conditions, amendments, conditionLog, deadlines, unpaid, benRequests, links, statements, board, meetings, followUps, declarations, revival, holidays] = await Promise.all([
     db.from("waqfs").select("size_tier, type, deed_date, gaw_registered_at, gaw_certificate_expires, total_shares, fiscal_year_end_month, distribution_months, board_meetings_per_year").eq("id", waqfId).single(),
     db.from("waqf_nazirs").select("national_id, saudi_resident, appointment_ref, appointment_court").eq("waqf_id", waqfId).eq("status", "active"),
     db.from("waqf_bank_accounts").select("purpose").eq("waqf_id", waqfId).eq("status", "active"),
@@ -35,6 +35,7 @@ export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
     db.from("decisions").select("decided_at, due_date, implemented_on, reviewed_on").eq("waqf_id", waqfId).eq("status", "approved").not("due_date", "is", null),
     db.from("conflict_declarations").select("member_id, declared_on").eq("waqf_id", waqfId).gte("declared_on", since(500)),
     db.from("asset_revival_plans").select("asset_id, target_date").eq("waqf_id", waqfId).eq("status", "active"),
+    db.from("official_holidays").select("day"),
   ]);
   if (!waqf.data) return null;
 
@@ -66,6 +67,7 @@ export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
     followUps: followUps.data || [],
     declarations: declarations.data || [],
     revivalPlans: revival.data || [],
+    holidays: (holidays.data || []).map((h: { day: string }) => h.day),
   };
   return evaluate(data, nowMs);
 }

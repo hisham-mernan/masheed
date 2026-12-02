@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
 import { loadCompliance } from "@/lib/compliance/load";
-import { riyadhToday, workingDaysLeft } from "@/lib/deadlines";
+import { loadHolidays, riyadhToday, workingDaysLeft } from "@/lib/deadlines";
 import { answerRequest, applyDataUpdate, inviteBeneficiary, publishStatement, saveResponseDays, unlinkBeneficiary, withdrawStatement } from "@/lib/beneficiary-portal-actions";
 import AdminForm from "@/components/platform/AdminForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
@@ -37,6 +37,7 @@ export default async function BeneficiaryRequestsPage() {
 
   const now = nowMs();
   const today = riyadhToday(now);
+  const hol = await loadHolidays(supabase);
   const [{ data: requests, error: reqError }, { data: bens }, { data: links }, { data: statements }, { data: waqf }, compliance] = await Promise.all([
     supabase.from("beneficiary_requests").select("id, kind, subject, body, proposed, status, response, due_date, responded_at, created_at, beneficiaries(name)").eq("waqf_id", waqfId).order("created_at", { ascending: false }).limit(200),
     supabase.from("beneficiaries").select("id, name, status").eq("waqf_id", waqfId).eq("status", "active").order("name"),
@@ -89,7 +90,7 @@ export default async function BeneficiaryRequestsPage() {
               <thead><tr><th>الطلب</th><th>المستفيد</th><th>الرد قبل</th>{isStaff && <th style={{ minWidth: 260 }}>الرد</th>}</tr></thead>
               <tbody>
                 {open.map((r) => {
-                  const left = workingDaysLeft(today, r.due_date);
+                  const left = workingDaysLeft(today, r.due_date, hol);
                   const proposed = (r.proposed || {}) as { address?: string; iban?: string };
                   return (
                     <tr key={r.id}>

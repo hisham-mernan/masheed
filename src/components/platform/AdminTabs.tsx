@@ -5,6 +5,7 @@ const TABS: [string, string, string][] = [
   ["requests", "/dashboard/admin/requests", "طلبات الخدمات"],
   ["bookings", "/dashboard/admin/bookings", "الحجوزات"],
   ["experts", "/dashboard/admin/experts", "المستشارون"],
+  ["holidays", "/dashboard/admin/holidays", "العطل الرسمية"],
   ["listings", "/dashboard/marketplace", "طلبات الإدراج"],
   ["accounts", "/dashboard/admin/accounts", "الحسابات والباقات"],
 ];

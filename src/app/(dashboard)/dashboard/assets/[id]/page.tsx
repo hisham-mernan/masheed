@@ -36,12 +36,14 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
     .single();
   if (!asset) notFound();
 
-  const [txs, tasks, docs, plans, decisions] = await Promise.all([
+  const [txs, tasks, docs, plans, decisions, valuations] = await Promise.all([
     supabase.from("transactions").select("*").eq("asset_id", id).order("transaction_date", { ascending: false }),
     supabase.from("maintenance_tasks").select("id, title, priority, status, due_date, created_at").eq("asset_id", id).order("created_at", { ascending: false }),
     supabase.from("documents").select("id, title, doc_type, doc_date, created_at").eq("asset_id", id).eq("status", "active").order("created_at", { ascending: false }),
     supabase.from("asset_revival_plans").select("id, kind, plan, target_date, status, progress_note, progress_on, outcome_note, closed_at, created_at, decisions(title)").eq("asset_id", id).order("created_at", { ascending: false }),
     supabase.from("decisions").select("id, title").eq("waqf_id", asset.waqf_id).eq("status", "approved").order("created_at", { ascending: false }).limit(50),
+    // Every valuation recorded, kept by the database (migration 35)
+    supabase.from("asset_valuations").select("id, valuation, valuation_date, valuer, recorded_at").eq("asset_id", id).order("recorded_at", { ascending: false }).limit(50),
   ]);
   // Idle for R30: a real-estate or agricultural asset held two years with no income in the last two
   const now = nowMs();
@@ -179,6 +181,31 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
           </table>
         ) : <p style={{ color: "var(--text-muted)" }}>لا توجد حركات مالية مسجلة على هذا الأصل.</p>}
       </div>
+
+      {(valuations.data || []).length > 0 && (
+        <div className="glass-card" style={{ padding: "1.5rem", marginBottom: "1.5rem" }}>
+          <h3 style={{ marginTop: 0 }}>سجل التقييمات ({valuations.data!.length})</h3>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", marginTop: 0 }}>كل تقييم سُجّل لهذا الأصل، يحفظه النظام ولا يُعدَّل ولا يُحذف.</p>
+          <table className={styles.table}>
+            <thead><tr><th>القيمة</th><th>تاريخ التقييم</th><th>المقيّم</th><th>سُجّل في</th><th>التغير</th></tr></thead>
+            <tbody>
+              {valuations.data!.map((v, i, all) => {
+                const prev = all[i + 1];
+                const change = prev && Number(prev.valuation) > 0 ? ((Number(v.valuation) - Number(prev.valuation)) / Number(prev.valuation)) * 100 : null;
+                return (
+                  <tr key={v.id}>
+                    <td style={{ fontWeight: 700 }}>{Number(v.valuation).toLocaleString("en-US")} ر.س</td>
+                    <td>{v.valuation_date ? new Date(v.valuation_date + "T00:00:00Z").toLocaleDateString("ar-SA-u-nu-latn", { timeZone: "UTC" }) : "—"}</td>
+                    <td>{v.valuer || "—"}</td>
+                    <td>{new Date(v.recorded_at).toLocaleDateString("ar-SA-u-nu-latn")}</td>
+                    <td style={{ color: change === null ? undefined : change >= 0 ? "#10B981" : "#EF4444" }}>{change === null ? "—" : `${change >= 0 ? "+" : ""}${change.toFixed(1)}%`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem" }}>
         <div className="glass-card" style={{ padding: "1.5rem" }}>
