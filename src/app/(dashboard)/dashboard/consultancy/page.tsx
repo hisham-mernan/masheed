@@ -4,6 +4,8 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import ModuleForm from "@/components/dashboard/ModuleForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
 import { addConsultation, setConsultationStatus } from "@/app/actions";
+import { answerConsultation } from "@/lib/consultation-actions";
+import AdminForm from "@/components/platform/AdminForm";
 import styles from "../assets/assets.module.css";
 
 const TYPE_AR: Record<string, { label: string; icon: string }> = {
@@ -72,17 +74,31 @@ export default async function ConsultancyPage() {
                 <tr key={c.id}>
                   <td><code className={styles.code}>{c.id.split("-")[0]}</code></td>
                   <td>{t.icon} {t.label}</td>
-                  <td><strong>{c.topic}</strong>{c.notes && <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{c.notes}</div>}</td>
-                  <td>{c.expert_name || "—"}</td>
+                  <td>
+                    <strong>{c.topic}</strong>{c.notes && <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>{c.notes}</div>}
+                    {c.advice && (
+                      <div style={{ marginTop: "0.4rem", padding: "0.5rem 0.65rem", background: "#F0FDF4", borderRadius: 8, fontSize: "0.82rem", whiteSpace: "pre-wrap" }}>
+                        <b>الرأي:</b> {c.advice}
+                        {c.answered_at && <div style={{ color: "var(--text-muted)", fontSize: "0.72rem", marginTop: 2 }}>{new Date(c.answered_at).toLocaleDateString("ar-SA")}</div>}
+                      </div>
+                    )}
+                  </td>
+                  <td>{c.advice_by || c.expert_name || "—"}</td>
                   <td style={{ fontSize: "0.8rem" }}>{(c.profiles as any)?.full_name || "—"}</td>
                   <td>{new Date(c.created_at).toLocaleDateString("ar-SA")}</td>
                   <td><span style={{ background: st.bg, color: st.color, padding: "0.2rem 0.55rem", borderRadius: "6px", fontSize: "0.75rem", fontWeight: 700 }}>{st.label}</span></td>
                   {canWrite && (
                     <td>
-                      <StatusButtons id={c.id} action={setConsultationStatus} options={[
-                        ...(c.status === "under_review" ? [{ value: "scheduled", label: "جدولة" }] : []),
-                        ...(c.status !== "resolved" ? [{ value: "resolved", label: "تمت الإجابة" }] : []),
-                      ]} />
+                      {c.status === "under_review" && <StatusButtons id={c.id} action={setConsultationStatus} options={[{ value: "scheduled", label: "جدولة" }]} />}
+                      {c.status !== "resolved" ? (
+                        <details style={{ marginTop: "0.35rem" }}>
+                          <summary style={{ cursor: "pointer", fontSize: "0.8rem", fontWeight: 700 }}>تسجيل الرأي</summary>
+                          <AdminForm action={answerConsultation} compact hidden={{ id: c.id }} submit="حفظ وإغلاق" fields={[
+                            { name: "advice", label: "الرأي أو التوصية", type: "textarea" },
+                            { name: "advice_by", label: "المستشار", optional: true, defaultValue: c.expert_name || "" },
+                          ]} />
+                        </details>
+                      ) : "—"}
                     </td>
                   )}
                 </tr>

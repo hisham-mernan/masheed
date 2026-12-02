@@ -5,8 +5,9 @@ import { PageHead, s } from "@/components/platform/ui";
 import { getAccountContext, SAR } from "@/lib/account";
 import { buyService } from "@/lib/platform-actions";
 
-export default async function ServicePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ServicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ need?: string }> }) {
   const { id } = await params;
+  const needTerms = (await searchParams)?.need === "terms";
   const ctx = await getAccountContext();
   const { data: v } = await ctx!.supabase.from("services").select("*").eq("id", id).eq("active", true).single();
   if (!v) notFound();
@@ -43,6 +44,11 @@ export default async function ServicePage({ params }: { params: Promise<{ id: st
             </div>
             <form action={buyService}>
               <input type="hidden" name="service" value={v.id} />
+              <label style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start", fontSize: "0.88rem", marginBottom: "0.75rem" }}>
+                <input type="checkbox" name="terms" required style={{ marginTop: 4 }} />
+                <span>أوافق على <a href="/terms" target="_blank" rel="noopener">الشروط والأحكام</a> و<a href="/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a></span>
+              </label>
+              {needTerms && <p role="alert" style={{ color: "#DC2626", fontSize: "0.85rem", margin: "0 0 0.75rem" }}>يلزم الموافقة على الشروط والأحكام قبل الدفع.</p>}
               <button className={`${s.btn} ${s.btnBlock}`}>ادفع واشترك</button>
             </form>
             <p className={s.hint} style={{ marginTop: "0.75rem" }}>الدفع عبر بوابة ميسّر الآمنة (مدى، فيزا، ماستركارد).</p>

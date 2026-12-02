@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAccountContext } from "@/lib/account";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal-versions";
 
 export type FormState = { status: "idle" | "ok" | "error"; message?: string; errors?: Record<string, string>; values?: Record<string, string> };
 
@@ -97,6 +98,7 @@ export async function requestService(_: FormState, fd: FormData): Promise<FormSt
     id: crypto.randomUUID(), account_id: account.id, service_id: svc.id, service_title: svc.title, kind: "request",
     name: values.name, organization: values.organization, phone, email: values.email || null,
     org_type: values.org_type || null, holding_type: values.holding_type || null, waqf_size: values.waqf_size || null, details: values.details || null,
+    privacy_version: PRIVACY_VERSION,
   });
   if (error) return { status: "error", message: "تعذّر إرسال الطلب، حاول مجدداً.", values };
   revalidatePath("/dashboard/orders");
@@ -119,11 +121,13 @@ export async function buyService(fd: FormData) {
   const { supabase, account, profile, user } = await requireAccount();
   const { data: svc } = await supabase.from("services").select("id, title, pricing, price").eq("id", text(fd, "service", 40)).single();
   if (!svc || svc.pricing !== "fixed" || !svc.price) throw new Error("الخدمة غير متاحة للشراء المباشر");
+  if (text(fd, "terms", 5) !== "on") redirect(`/dashboard/services/${svc.id}?need=terms`);
   if (!account.phone) redirect("/dashboard/profile?need=phone");
   const id = crypto.randomUUID();
   const { error } = await supabase.from("service_requests").insert({
     id, account_id: account.id, service_id: svc.id, service_title: svc.title, kind: "direct", unit_price: svc.price,
     name: profile?.full_name || account.name, organization: account.name, phone: account.phone, email: user.email || null,
+    terms_version: TERMS_VERSION,
   });
   if (error) throw new Error("تعذّر إنشاء الطلب");
   const pid = await createPayment("service", id, Number(svc.price), svc.title);

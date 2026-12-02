@@ -838,7 +838,8 @@ export async function addConsultation(formData: FormData) {
   return { success: true };
 }
 
-export async function setConsultationStatus(id: string, status: "under_review" | "scheduled" | "resolved") {
+// Closing with the advice is answerConsultation (migration 33 requires it)
+export async function setConsultationStatus(id: string, status: "scheduled") {
   const supabase = await createClient();
   const ctx = await requireWrite(supabase);
   if ("error" in ctx) return { error: ctx.error };

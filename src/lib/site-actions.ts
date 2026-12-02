@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { PRIVACY_VERSION } from "@/lib/legal-versions";
 import { SYS_TOPICS } from "@/components/system-site/data";
 import { getServices } from "@/components/system-site/catalog";
 
@@ -119,6 +120,7 @@ export async function submitServiceRequest(_prev: ServiceRequestState, formData:
     consult_type: ({ financial: "مالية", sharia: "شرعية", legal: "قانونية" } as Record<string, string>)[values.consult_type] || null,
     preferred_time: values.preferred_time || null,
     details: values.details || null,
+    privacy_version: PRIVACY_VERSION,
   });
 
   if (error) {
