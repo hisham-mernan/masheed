@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { addMaintenanceTask } from "@/app/actions";
 
-export default function AddTaskForm({ assets, defaultAsset }: { assets: { id: string; name: string }[]; defaultAsset?: string }) {
+export default function AddTaskForm({ assets, defaultAsset, members = [] }: { assets: { id: string; name: string }[]; defaultAsset?: string; members?: { id: string; full_name: string | null }[] }) {
   const [open, setOpen] = useState(!!defaultAsset);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +53,12 @@ export default function AddTaskForm({ assets, defaultAsset }: { assets: { id: st
         <option value="scheduled">مجدول</option>
       </select>
       <input name="due_date" type="date" style={inputStyle} />
+      <select name="assignee_id" defaultValue="" style={inputStyle} aria-label="المسؤول عن المهمة">
+        <option value="">— المسؤول (اختياري) —</option>
+        {members.map(m => <option key={m.id} value={m.id}>{m.full_name || "مستخدم"}</option>)}
+      </select>
+      <input name="contractor" placeholder="المقاول أو المورد (اختياري)" maxLength={160} style={inputStyle} />
+      <input name="estimated_cost" inputMode="decimal" placeholder="التكلفة التقديرية ر.س (اختياري)" style={inputStyle} />
       <input name="notes" placeholder="ملاحظات (اختياري)" style={inputStyle} />
       <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
         <button type="submit" className="btn-primary" disabled={loading}>{loading ? "جاري الحفظ..." : "حفظ المهمة"}</button>

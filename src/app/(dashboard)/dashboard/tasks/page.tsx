@@ -27,15 +27,22 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
 
   let query = scopeQuery(supabase
     .from("maintenance_tasks")
-    .select("id, asset_id, title, priority, status, due_date, notes, created_at, completed_at, assets(name), profiles!maintenance_tasks_created_by_fkey(full_name)"), scope)
+    .select("id, asset_id, title, priority, status, due_date, notes, created_at, completed_at, contractor, estimated_cost, assignee_id, assets(name), profiles!maintenance_tasks_created_by_fkey(full_name)"), scope)
     .order("created_at", { ascending: false });
 
   if (params?.asset) query = query.eq("asset_id", params.asset);
 
-  const [{ data: tasks }, { data: assets }] = await Promise.all([
+  const [{ data: tasks }, { data: assets }, { data: members }, { data: costs }] = await Promise.all([
     query,
     scopeQuery(supabase.from("assets").select("id, name"), scope),
+    scopeQuery(supabase.from("profiles").select("id, full_name"), scope).not("waqf_id", "is", null).order("full_name"),
+    // Actual cost: expenses recorded against each task (migration 32)
+    scopeQuery(supabase.from("transactions").select("task_id, amount").eq("type", "expense").not("task_id", "is", null), scope),
   ]);
+  const spent = new Map<string, number>();
+  (costs || []).forEach((c: { task_id: string; amount: number }) => spent.set(c.task_id, (spent.get(c.task_id) || 0) + Number(c.amount || 0)));
+  const nameOf = new Map((members || []).map((m: { id: string; full_name: string | null }) => [m.id, m.full_name || "مستخدم"]));
+  const money = (n: number) => Math.round(n).toLocaleString("en-US");
 
   return (
     <div className="fade-in">
@@ -49,7 +56,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
         </div>
       </div>
 
-      {canWrite && <AddTaskForm assets={assets || []} defaultAsset={params?.asset} />}
+      {canWrite && <AddTaskForm assets={assets || []} defaultAsset={params?.asset} members={members || []} />}
 
       <div className={`${styles.ledgerContainer} glass-card`} style={{ marginTop: "2rem" }}>
         <table className={styles.table}>
@@ -60,7 +67,8 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               <th>الأولوية</th>
               <th>الحالة</th>
               <th>الاستحقاق</th>
-              <th>أنشأها</th>
+              <th>المسؤول والمقاول</th>
+              <th>التكلفة</th>
               <th>إجراءات</th>
             </tr>
           </thead>
@@ -75,12 +83,20 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
                 <td><span style={{ color: priorityMap[t.priority]?.color, fontWeight: "bold" }}>{priorityMap[t.priority]?.label || t.priority}</span></td>
                 <td>{statusMap[t.status] || t.status}{t.completed_at ? ` (${new Date(t.completed_at).toLocaleDateString("ar-SA")})` : ""}</td>
                 <td>{t.due_date ? new Date(t.due_date).toLocaleDateString("ar-SA") : "—"}</td>
-                <td>{(t.profiles as any)?.full_name || "—"}</td>
+                <td style={{ fontSize: "0.82rem" }}>
+                  {t.assignee_id ? nameOf.get(t.assignee_id) || "—" : "—"}
+                  {t.contractor && <div style={{ color: "var(--text-muted)" }}>{t.contractor}</div>}
+                  <div style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>أنشأها {(t.profiles as any)?.full_name || "—"}</div>
+                </td>
+                <td style={{ fontSize: "0.82rem" }}>
+                  {spent.get(t.id) ? <b style={{ color: t.estimated_cost && spent.get(t.id)! > Number(t.estimated_cost) ? "#DC2626" : undefined }}>{money(spent.get(t.id)!)} ر.س</b> : "—"}
+                  {t.estimated_cost != null && <div style={{ color: "var(--text-muted)" }}>تقدير {money(Number(t.estimated_cost))}</div>}
+                </td>
                 <td>{canWrite && <TaskActions taskId={t.id} status={t.status} />}</td>
               </tr>
             )) : (
               <tr>
-                <td colSpan={7} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
+                <td colSpan={8} style={{ textAlign: "center", padding: "2rem", color: "var(--text-muted)" }}>
                   لا توجد مهام. {canWrite ? "أضف أول مهمة من النموذج أعلاه." : ""}
                 </td>
               </tr>

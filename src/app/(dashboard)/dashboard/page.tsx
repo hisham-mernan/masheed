@@ -6,6 +6,7 @@ import NoWaqfHome from "@/components/platform/NoWaqfHome";
 import ColumnChart, { type Column } from "@/components/dashboard/home/ColumnChart";
 import { nowMs } from "@/lib/account";
 import { loadCompliance } from "@/lib/compliance/load";
+import { saveSnapshot } from "@/lib/compliance/snapshot";
 
 const MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
 const PERIODS: [number, string][] = [[6, "6 أشهر"], [12, "12 شهراً"], [36, "3 سنوات"]];
@@ -77,6 +78,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   // Compliance score for one waqf: the user's own, or the platform admin's selected one
   const complianceWaqf = scope && scope !== "all" ? scope : profile?.is_platform_admin ? null : profile?.waqf_id;
   const compliance = complianceWaqf ? await loadCompliance(supabase, complianceWaqf, nowMs()) : null;
+  if (complianceWaqf && compliance) await saveSnapshot(complianceWaqf, compliance, nowMs());
   const sevRank = { critical: 0, high: 1, medium: 2, guidance: 3 } as const;
   const compGaps = (compliance?.results || [])
     .filter((r) => r.rule.code.startsWith("R") && r.status !== "na" && r.value < 1)

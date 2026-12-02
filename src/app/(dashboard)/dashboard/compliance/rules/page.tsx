@@ -9,6 +9,8 @@ import { addEvidence, withdrawEvidence } from "@/lib/compliance/actions";
 import AdminForm from "@/components/platform/AdminForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
 import { PageHead, s } from "@/components/platform/ui";
+import ScoreHistory from "@/components/dashboard/ScoreHistory";
+import { saveSnapshot } from "@/lib/compliance/snapshot";
 import styles from "./rules.module.css";
 
 export const metadata = { title: "مؤشر الامتثال | مَشيد" };
@@ -70,11 +72,15 @@ export default async function ComplianceRulesPage({ searchParams }: { searchPara
     );
   }
 
+  const now = nowMs();
   const [c, { data: docs }] = await Promise.all([
-    loadCompliance(supabase, waqfId, nowMs()),
+    loadCompliance(supabase, waqfId, now),
     supabase.from("documents").select("id, title").eq("waqf_id", waqfId).eq("status", "active").order("created_at", { ascending: false }).limit(200),
   ]);
   if (!c) return <div className={`${s.alert} ${s.alertErr}`}>تعذّر تحميل بيانات الوقف.</div>;
+  await saveSnapshot(waqfId, c, now);
+  const { data: history } = await supabase.from("compliance_snapshots").select("taken_on, regulatory, maturity, capped")
+    .eq("waqf_id", waqfId).gte("taken_on", new Date(now - 365 * 86_400_000).toISOString().slice(0, 10)).order("taken_on");
 
   const binding = c.results.filter((r) => r.rule.code.startsWith("R"));
   const guidance = c.results.filter((r) => r.rule.code.startsWith("G"));
@@ -118,6 +124,11 @@ export default async function ComplianceRulesPage({ searchParams }: { searchPara
             ))}
           </ul>
         </article>
+      </section>
+
+      <section className={s.panel}>
+        <h2>تطور المؤشرين خلال سنة</h2>
+        <ScoreHistory points={(history || []).map((h) => ({ ...h, regulatory: h.regulatory === null ? null : Number(h.regulatory), maturity: h.maturity === null ? null : Number(h.maturity) }))} />
       </section>
 
       {gaps.length > 0 && (

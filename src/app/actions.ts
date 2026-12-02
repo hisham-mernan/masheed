@@ -213,8 +213,9 @@ export async function addTransaction(formData: FormData) {
   const assetId = formData.get("asset_id") as string;
   const bankAccountId = (formData.get("bank_account_id") as string) || null;
   const budgetId = type === "expense" ? ((formData.get("budget_id") as string) || null) : null;
-  // Only income links to an investment; the database checks it belongs to this waqf
+  // Only income links to an investment, only expenses to a task; the database checks both belong to this waqf
   const investmentId = type === "income" ? ((formData.get("investment_id") as string) || null) : null;
+  const taskId = type === "expense" ? ((formData.get("task_id") as string) || null) : null;
   const CATEGORIES: Record<string, string[]> = {
     income: ["rent", "dividend", "donation", "other_income"],
     expense: ["maintenance", "operations", "fees", "nazir_fee", "other_expense"],
@@ -251,6 +252,7 @@ export async function addTransaction(formData: FormData) {
     bank_account_id: bankAccountId,
     budget_id: budgetId,
     investment_id: investmentId,
+    task_id: taskId,
     ...(date ? { transaction_date: date } : {}),
   });
 
@@ -400,6 +402,9 @@ export async function addMaintenanceTask(formData: FormData) {
   if ("error" in ctx) return { error: ctx.error };
 
   const assetId = (formData.get("asset_id") as string) || null;
+  const costRaw = String(formData.get("estimated_cost") || "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/,/g, "").trim();
+  const estimated = costRaw ? Number(costRaw) : null;
+  if (estimated !== null && !(estimated >= 0)) return { error: "التكلفة التقديرية غير صحيحة" };
   const { error } = await supabase.from("maintenance_tasks").insert({
     waqf_id: ctx.writeWaqfId,
     asset_id: assetId,
@@ -407,10 +412,14 @@ export async function addMaintenanceTask(formData: FormData) {
     priority: formData.get("priority") as string,
     due_date: (formData.get("due_date") as string) || null,
     notes: formData.get("notes") as string,
+    // The database checks the assignee is a member of this waqf
+    assignee_id: (formData.get("assignee_id") as string) || null,
+    contractor: String(formData.get("contractor") || "").trim().slice(0, 160) || null,
+    estimated_cost: estimated,
     created_by: ctx.user.id,
   });
 
-  if (error) return { error: error.message };
+  if (error) return { error: error.message.includes("assignee_other_waqf") ? "المسؤول ليس من مستخدمي هذا الوقف" : error.message };
 
   // مزامنة: الأصل المرتبط بمهمة مفتوحة يصبح "تحت الصيانة"
   if (assetId) {
