@@ -35,7 +35,7 @@ export default async function ContractsPage() {
       <div className={styles.header}>
         <div className={styles.titleInfo}>
           <h1>عقود الإيجار والاستثمار</h1>
-          <p>تتبع عقود المستأجرين ومواعيد التجديد والقيم الإيجارية لكل أصل. يُفحص كل عقد تلقائياً مقابل النظّار وأقاربهم المسجلين في ملف الوقف.</p>
+          <p>تتبع عقود المستأجرين ومواعيد التجديد والقيم الإيجارية لكل أصل. يُفحص كل عقد تلقائياً مقابل النظّار وأعضاء المجالس وأقاربهم المسجلين في ملف الوقف.</p>
         </div>
         <div className={styles.actions}>
           {canWrite && (
@@ -85,7 +85,8 @@ export default async function ContractsPage() {
                   <td>
                     <strong>{c.counterparty}</strong>
                     {c.counterparty_id && <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", direction: "ltr", textAlign: "right" }}>{c.counterparty_id}</div>}
-                    {c.related_party && <div style={{ marginTop: 4, background: "#FEF2F2", color: "#B42318", padding: "0.15rem 0.5rem", borderRadius: "6px", fontSize: "0.72rem", fontWeight: 700, display: "inline-block" }}>طرف ذو علاقة: {c.related_party_match} — التعاقد مع الناظر وأقاربه محظور، راجعه</div>}
+                    {c.related_party && <div style={{ marginTop: 4, background: "#FEF2F2", color: "#B42318", padding: "0.15rem 0.5rem", borderRadius: "6px", fontSize: "0.72rem", fontWeight: 700, display: "inline-block" }}>طرف ذو علاقة: {c.related_party_match} — التعاقد مع الناظر وأقاربه حتى الدرجة الثانية محظور، راجعه</div>}
+                    {!c.related_party && c.conflict_match && <div style={{ marginTop: 4, background: "#FFFBEB", color: "#B45309", padding: "0.15rem 0.5rem", borderRadius: "6px", fontSize: "0.72rem", fontWeight: 700, display: "inline-block" }}>تعارض مصالح: {c.conflict_match} — أفصح عنه وسجّله، وليمتنع صاحبه عن التصويت</div>}
                   </td>
                   <td>{(c.assets as any)?.name || "—"}</td>
                   <td>{c.start_date ? new Date(c.start_date).toLocaleDateString("ar-SA") : "—"}</td>

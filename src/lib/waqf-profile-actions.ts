@@ -118,18 +118,23 @@ export async function closeBankAccount(id: string) {
   return { success: true };
 }
 
-// Related parties (R23): the nazirs' relatives to the 2nd degree and their companies
+// Related parties: relatives of the nazirs and board members to the 4th degree, and their companies.
+// Up to the 2nd degree (and companies) of a nazir is R23; 3rd–4th degree and board members is G17 (migration 37)
 export async function addRelatedParty(_: FormState, fd: FormData): Promise<FormState> {
   const ctx = await requireWaqfAdmin();
   if ("error" in ctx) return { status: "error", message: ctx.error };
   const fullName = text(fd, "full_name", 160);
   const relation = text(fd, "relation", 80);
   const idNumber = toLatin(text(fd, "id_number", 20));
+  const degree = text(fd, "degree", 1);
   if (fullName.length < 2 || relation.length < 2) return { status: "error", message: "اكتب الاسم وصلة القرابة" };
+  if (!/^[0-4]$/.test(degree)) return { status: "error", message: "اختر درجة القرابة" };
   if (idNumber && !/^[0-9]{10}$/.test(idNumber)) return { status: "error", message: "رقم الهوية أو السجل 10 أرقام" };
-  const nazirId = text(fd, "nazir_id", 40);
+  const [kind, personId] = text(fd, "person", 50).split(":");
+  if (!personId || !["n", "b"].includes(kind)) return { status: "error", message: "اختر الناظر أو العضو المرتبط" };
   const { error } = await ctx.supabase.from("waqf_related_parties").insert({
-    waqf_id: ctx.waqfId, full_name: fullName, relation, id_number: idNumber || null, nazir_id: nazirId || null,
+    waqf_id: ctx.waqfId, full_name: fullName, relation, degree: Number(degree), id_number: idNumber || null,
+    nazir_id: kind === "n" ? personId : null, board_member_id: kind === "b" ? personId : null,
   });
   if (error) return { status: "error", message: "تعذّر إضافة الطرف." };
   return done("أُضيف الطرف ذو العلاقة");

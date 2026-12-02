@@ -18,6 +18,8 @@ const CHECK: Record<string, [string, string]> = { ok: ["مكتمل", "pOk"], war
 const ACTIVE: Record<string, [string, string]> = { active: ["قائم", "pOk"], ended: ["منتهية", "pOff"], closed: ["مغلق", "pOff"] };
 
 const day = (iso: string) => new Date(iso + "T00:00:00Z");
+// Degree of kinship (migration 37): 1 parents/children, 2 siblings/grandparents/grandchildren, 3 uncles/aunts/nephews/nieces, 4 cousins
+const DEGREE_AR: Record<number, string> = { 1: "الأولى (الوالدان، الأبناء)", 2: "الثانية (الإخوة، الأجداد، الأحفاد)", 3: "الثالثة (الأعمام والأخوال، أبناء الإخوة)", 4: "الرابعة (أبناء العم والخال)", 0: "شركة أو جهة مرتبطة" };
 const fmtDate = (iso: string | null) => iso ? day(iso).toLocaleDateString("ar-SA-u-nu-latn", { dateStyle: "medium", timeZone: "UTC" }) : "—";
 
 export default async function SettingsPage() {
@@ -29,15 +31,16 @@ export default async function SettingsPage() {
   const canEdit = profile?.role === "admin" || !!profile?.is_platform_admin;
 
   const hol = await loadHolidays(supabase);
-  const [{ data: waqf }, { data: nazirs }, { data: accounts }, { data: related }, { data: assetValues }] = waqfId
+  const [{ data: waqf }, { data: nazirs }, { data: accounts }, { data: related }, { data: assetValues }, { data: boardMembers }] = waqfId
     ? await Promise.all([
         supabase.from("waqfs").select("name, total_shares, type, size_tier, registration_number, gaw_registered_at, gaw_certificate_expires, deed_number, deed_date, deed_court, purposes, description").eq("id", waqfId).single(),
         supabase.from("waqf_nazirs").select("*").eq("waqf_id", waqfId).order("status").order("created_at"),
         supabase.from("waqf_bank_accounts").select("*").eq("waqf_id", waqfId).order("status").order("created_at"),
-        supabase.from("waqf_related_parties").select("id, full_name, id_number, relation, waqf_nazirs(full_name)").eq("waqf_id", waqfId).eq("status", "active").order("created_at"),
+        supabase.from("waqf_related_parties").select("id, full_name, id_number, relation, degree, waqf_nazirs(full_name), board_members(full_name)").eq("waqf_id", waqfId).eq("status", "active").order("created_at"),
         supabase.from("assets").select("valuation, status").eq("waqf_id", waqfId),
+        supabase.from("board_members").select("id, full_name, body").eq("waqf_id", waqfId).eq("status", "active").order("created_at"),
       ])
-    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }, { data: null }];
   // The size tier is computed from asset values; the rules use the higher of that and the waqf's own pick
   const assetSum = assetsTotal(assetValues || []);
   const tierComputed = computedTier(assetSum);
@@ -161,19 +164,20 @@ export default async function SettingsPage() {
 
           <section className={s.panel}>
             <h2>الأطراف ذات العلاقة</h2>
-            <p>أقارب النظّار حتى الدرجة الثانية والشركات المرتبطة بهم. يُقارن كل عقد جديد بهذه القائمة وبالنظّار، ويُعلَّم العقد عند التطابق.</p>
+            <p>أقارب النظّار وأعضاء المجالس حتى الدرجة الرابعة والشركات المرتبطة بهم. يُقارن كل عقد بهذه القائمة: أقارب الناظر حتى الدرجة الثانية وشركاته طرف ذو علاقة يُحظر التعاقد معه ويُفصح عنه للهيئة، والدرجتان الثالثة والرابعة وأعضاء المجالس وأقاربهم تعارض مصالح يُفصح عنه ويُسجَّل.</p>
             <div className={s.tableWrap}>
               <table className={s.table}>
-                <thead><tr><th>الاسم</th><th>رقم الهوية أو السجل</th><th>الصلة</th>{canEdit && <th></th>}</tr></thead>
+                <thead><tr><th>الاسم</th><th>رقم الهوية أو السجل</th><th>الصلة</th><th>الدرجة</th>{canEdit && <th></th>}</tr></thead>
                 <tbody>
                   {related?.length ? related.map((r) => (
                     <tr key={r.id}>
                       <td><b>{r.full_name}</b></td>
                       <td className={s.num}>{r.id_number || "—"}</td>
-                      <td>{r.relation}{(r.waqf_nazirs as unknown as { full_name: string } | null)?.full_name ? <div className={s.muted}>للناظر {(r.waqf_nazirs as unknown as { full_name: string }).full_name}</div> : null}</td>
+                      <td>{r.relation}{(r.waqf_nazirs as unknown as { full_name: string } | null)?.full_name ? <div className={s.muted}>للناظر {(r.waqf_nazirs as unknown as { full_name: string }).full_name}</div> : null}{(r.board_members as unknown as { full_name: string } | null)?.full_name ? <div className={s.muted}>للعضو {(r.board_members as unknown as { full_name: string }).full_name}</div> : null}</td>
+                      <td>{r.degree === null ? "—" : DEGREE_AR[r.degree]}</td>
                       {canEdit && <td><StatusButtons id={r.id} action={removeRelatedParty} options={[{ value: "removed", label: "إزالة", danger: true }]} /></td>}
                     </tr>
-                  )) : <tr><td colSpan={canEdit ? 4 : 3} className={s.empty}>لم يُسجّل طرف ذو علاقة بعد.</td></tr>}
+                  )) : <tr><td colSpan={canEdit ? 5 : 4} className={s.empty}>لم يُسجّل طرف ذو علاقة بعد.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -184,8 +188,12 @@ export default async function SettingsPage() {
                   <AdminForm action={addRelatedParty} submit="إضافة الطرف" fields={[
                     { name: "full_name", label: "الاسم الكامل أو اسم الشركة" },
                     { name: "id_number", label: "رقم الهوية أو السجل التجاري", optional: true, placeholder: "10 أرقام" },
-                    { name: "relation", label: "الصلة", placeholder: "مثال: ابن الناظر، شركة يملكها الناظر" },
-                    { name: "nazir_id", label: "الناظر المرتبط", type: "select", options: [["", "—"], ...activeNazirs.map((n) => [n.id, n.full_name] as [string, string])] },
+                    { name: "relation", label: "الصلة", placeholder: "مثال: ابن عم الناظر، شركة يملكها الناظر" },
+                    { name: "degree", label: "درجة القرابة", type: "select", options: [["1", DEGREE_AR[1]], ["2", DEGREE_AR[2]], ["3", DEGREE_AR[3]], ["4", DEGREE_AR[4]], ["0", DEGREE_AR[0]]] },
+                    { name: "person", label: "قريب أو شركة لـ", type: "select", options: [
+                      ...activeNazirs.map((n) => [`n:${n.id}`, `الناظر: ${n.full_name}`] as [string, string]),
+                      ...(boardMembers || []).map((b) => [`b:${b.id}`, `${b.body}: ${b.full_name}`] as [string, string]),
+                    ] },
                   ]} />
                 </div>
               </details>
