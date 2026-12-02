@@ -2,6 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import ModuleForm from "@/components/dashboard/ModuleForm";
 import { addBudget } from "@/app/actions";
+import AdminForm from "@/components/platform/AdminForm";
+import { updateBudget } from "@/lib/money-actions";
 import styles from "../../assets/assets.module.css";
 
 export default async function BudgetsPage() {
@@ -85,6 +87,25 @@ export default async function BudgetsPage() {
                 <div style={{ width: `${pct}%`, height: "100%", background: over ? "#EF4444" : pct > 75 ? "#F59E0B" : "#10B981", borderRadius: "8px", transition: "width 400ms" }} />
               </div>
               <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "0.35rem" }}>{pct.toFixed(0)}٪ مستهلك{over ? " — تجاوز الميزانية!" : ""}</div>
+              {b.status === "closed" && b.closed_note && (
+                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "0.5rem" }}>أُغلقت{b.closed_at ? ` في ${new Date(b.closed_at).toLocaleDateString("ar-SA-u-nu-latn")}` : ""}: {b.closed_note}</div>
+              )}
+              {canWrite && b.status === "active" && (
+                <div style={{ display: "grid", gap: "0.5rem", marginTop: "0.75rem" }}>
+                  <details><summary style={{ cursor: "pointer", color: "#8561AD", fontWeight: 700, fontSize: "0.82rem" }}>تعديل</summary>
+                    <AdminForm compact action={updateBudget} hidden={{ id: b.id, step: "edit" }} submit="حفظ" fields={[
+                      { name: "name", label: "الاسم", defaultValue: b.name },
+                      { name: "allocated", label: "المبلغ المعتمد (ر.س)", type: "number", defaultValue: String(b.allocated ?? 0) },
+                      { name: "period", label: "الفترة", optional: true, defaultValue: b.period || "" },
+                    ]} />
+                  </details>
+                  <details><summary style={{ cursor: "pointer", color: "#64748B", fontWeight: 700, fontSize: "0.82rem" }}>إغلاق الميزانية</summary>
+                    <AdminForm compact action={updateBudget} hidden={{ id: b.id, step: "close" }} submit="إغلاق" fields={[
+                      { name: "note", label: "ملاحظة الإغلاق (مثل: انتهت السنة، نُقل الباقي)", type: "textarea" },
+                    ]} />
+                  </details>
+                </div>
+              )}
             </div>
           );
         }) : (

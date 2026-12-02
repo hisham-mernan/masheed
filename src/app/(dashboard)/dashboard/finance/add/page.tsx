@@ -15,10 +15,11 @@ export default async function AddTransactionPage({ searchParams }: { searchParam
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
-  const [{ data: assets }, { data: budgets }, { data: accounts }] = await Promise.all([
+  const [{ data: assets }, { data: budgets }, { data: accounts }, { data: investments }] = await Promise.all([
     scopeQuery(supabase.from("assets").select("id, name"), scope).order("name"),
     scopeQuery(supabase.from("budgets").select("id, name, period"), scope).eq("status", "active").order("created_at", { ascending: false }),
     scopeQuery(supabase.from("waqf_bank_accounts").select("id, bank_name, iban, purpose"), scope).eq("status", "active").order("created_at"),
+    scopeQuery(supabase.from("investments").select("id, name"), scope).eq("status", "active").order("name"),
   ]);
   const today = new Date(nowMs() + 3 * 3600_000).toISOString().slice(0, 10);
 
@@ -101,6 +102,16 @@ export default async function AddTransactionPage({ searchParams }: { searchParam
               {budgets?.map((b) => <option key={b.id} value={b.id}>{b.name}{b.period ? ` · ${b.period}` : ""}</option>)}
             </select>
           </label>
+
+          {(investments || []).length > 0 && (
+            <label style={col}>
+              <span style={label}>الاستثمار المرتبط <small style={{ color: "var(--text-muted)", fontWeight: 500 }}>(للإيرادات من استثمار)</small></span>
+              <select name="investment_id" style={field}>
+                <option value="">— بدون —</option>
+                {investments?.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+              </select>
+            </label>
+          )}
 
           <label style={col}>
             <span style={label}>الأصل المرتبط <small style={{ color: "var(--text-muted)", fontWeight: 500 }}>(اختياري)</small></span>

@@ -213,6 +213,8 @@ export async function addTransaction(formData: FormData) {
   const assetId = formData.get("asset_id") as string;
   const bankAccountId = (formData.get("bank_account_id") as string) || null;
   const budgetId = type === "expense" ? ((formData.get("budget_id") as string) || null) : null;
+  // Only income links to an investment; the database checks it belongs to this waqf
+  const investmentId = type === "income" ? ((formData.get("investment_id") as string) || null) : null;
   const CATEGORIES: Record<string, string[]> = {
     income: ["rent", "dividend", "donation", "other_income"],
     expense: ["maintenance", "operations", "fees", "nazir_fee", "other_expense"],
@@ -248,6 +250,7 @@ export async function addTransaction(formData: FormData) {
     reference_no: optText(formData, "reference_no", 60),
     bank_account_id: bankAccountId,
     budget_id: budgetId,
+    investment_id: investmentId,
     ...(date ? { transaction_date: date } : {}),
   });
 
