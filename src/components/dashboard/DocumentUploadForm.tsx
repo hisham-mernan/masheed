@@ -72,6 +72,7 @@ export default function DocumentUploadForm({ assets, waqfId }: { assets: { id: s
             <option value="sukuk">صك وقف</option>
             <option value="contract">عقد</option>
             <option value="receipt">إيصال / فاتورة</option>
+            <option value="minutes">محضر اجتماع</option>
             <option value="other">أخرى</option>
           </select>
         </div>

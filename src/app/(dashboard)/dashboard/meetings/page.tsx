@@ -66,10 +66,9 @@ export default async function MeetingsPage() {
                   <td><span style={{ background: st.bg, color: st.color, padding: "0.2rem 0.55rem", borderRadius: "6px", fontSize: "0.75rem", fontWeight: 700 }}>{st.label}</span></td>
                   {canWrite && (
                     <td>
-                      <StatusButtons id={m.id} action={setMeetingStatus} options={[
-                        ...(m.status === "scheduled" ? [{ value: "in_voting", label: "بدء التصويت" }] : []),
-                        ...(m.status !== "documented" ? [{ value: "documented", label: "توثيق" }] : []),
-                      ]} />
+                      {m.status === "scheduled" && <StatusButtons id={m.id} action={setMeetingStatus} options={[{ value: "in_voting", label: "بدء التصويت" }]} />}
+                      {/* Documenting needs the signed minutes, attached on the meeting's page */}
+                      {m.status !== "documented" && <Link href={`/dashboard/meetings/${m.id}`} style={{ fontSize: "0.8rem", fontWeight: 700, color: "#8561AD" }}>التوثيق بالمحضر ←</Link>}
                     </td>
                   )}
                 </tr>

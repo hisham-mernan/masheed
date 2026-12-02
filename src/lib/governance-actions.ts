@@ -41,6 +41,9 @@ const ERR: [string, string][] = [
   ["date_in_future", "التاريخ في المستقبل"],
   ["review_before_implementation", "المراجعة بعد التنفيذ وفي تاريخ لاحق له"],
   ["duplicate", "سُجّل إقرار لهذا العضو عن هذه السنة"],
+  ["minutes_missing", "أرفق المحضر الموقّع واكتب تاريخ توقيعه ومن وقّعه"],
+  ["minutes_date_invalid", "تاريخ التوقيع بين تاريخ الاجتماع واليوم"],
+  ["minutes_other_waqf", "المستند لا يخص هذا الوقف أو مؤرشف"],
 ];
 const friendly = (m: string, fallback: string) => ERR.find(([k]) => m.includes(k))?.[1] || fallback;
 
@@ -115,13 +118,21 @@ export async function saveVotes(_: FormState, fd: FormData): Promise<FormState> 
   return refresh("حُفظت الأصوات");
 }
 
-export async function documentMeeting(id: string) {
+// Documenting needs the signed minutes from the archive; the database checks them and then locks the meeting
+export async function documentMeeting(_: FormState, fd: FormData): Promise<FormState> {
   const ctx = await ctxFor(false);
-  if ("error" in ctx) return { error: ctx.error };
-  const { data, error } = await ctx.supabase.from("meetings").update({ status: "documented" }).eq("id", id).eq("waqf_id", ctx.waqfId).select("id");
-  if (error || !data?.length) return { error: friendly(error?.message || "", "تعذّر التوثيق") };
-  refresh("");
-  return { success: true };
+  if ("error" in ctx) return { status: "error", message: ctx.error };
+  const doc = text(fd, "minutes_document_id", 40);
+  const signedOn = date(fd, "minutes_signed_on");
+  const signatories = text(fd, "minutes_signatories", 300);
+  if (!UUID.test(doc)) return { status: "error", message: "اختر المحضر الموقّع من الأرشيف" };
+  if (!signedOn) return { status: "error", message: "اكتب تاريخ التوقيع" };
+  if (signatories.length < 2) return { status: "error", message: "اكتب أسماء الموقّعين" };
+  const { data, error } = await ctx.supabase.from("meetings")
+    .update({ status: "documented", minutes_document_id: doc, minutes_signed_on: signedOn, minutes_signatories: signatories })
+    .eq("id", text(fd, "id", 40)).eq("waqf_id", ctx.waqfId).select("id");
+  if (error || !data?.length) return { status: "error", message: friendly(error?.message || "", "تعذّر التوثيق") };
+  return refresh("وُثّق الاجتماع بمحضره الموقّع");
 }
 
 export async function addDeclaration(_: FormState, fd: FormData): Promise<FormState> {

@@ -683,7 +683,8 @@ export async function addMeeting(formData: FormData) {
   return { success: true };
 }
 
-export async function setMeetingStatus(id: string, status: "scheduled" | "in_voting" | "documented") {
+// Documenting is documentMeeting in governance-actions: it needs the signed minutes (migration 36)
+export async function setMeetingStatus(id: string, status: "scheduled" | "in_voting") {
   const supabase = await createClient();
   const ctx = await requireWrite(supabase);
   if ("error" in ctx) return { error: ctx.error };

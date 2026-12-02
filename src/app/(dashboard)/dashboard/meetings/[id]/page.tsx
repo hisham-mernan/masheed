@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { documentMeeting, saveAttendance, saveVotes } from "@/lib/governance-actions";
 import AdminForm from "@/components/platform/AdminForm";
-import StatusButtons from "@/components/dashboard/StatusButtons";
 import { PageHead, Pill, s } from "@/components/platform/ui";
 
 export const metadata = { title: "محضر الاجتماع | مَشيد" };
@@ -23,14 +22,19 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   const { data: profile } = await supabase.from("profiles").select("role, is_platform_admin").eq("id", user?.id).single();
   const isStaff = !!profile?.is_platform_admin || ["admin", "supervisor"].includes(profile?.role || "");
 
-  const { data: meeting } = await supabase.from("meetings").select("id, waqf_id, title, committee, meeting_date, status, notes").eq("id", id).single();
+  const { data: meeting } = await supabase.from("meetings").select("id, waqf_id, title, committee, meeting_date, status, notes, minutes_signed_on, minutes_signatories, documents:minutes_document_id(id, title)").eq("id", id).single();
   if (!meeting) notFound();
 
-  const [{ data: members }, { data: attendance }, { data: decisions }] = await Promise.all([
+  const [{ data: members }, { data: attendance }, { data: decisions }, { data: docs }] = await Promise.all([
     supabase.from("board_members").select("id, full_name, role, is_board, body").eq("waqf_id", meeting.waqf_id).eq("status", "active").order("is_board", { ascending: false }).order("created_at"),
     supabase.from("meeting_attendance").select("member_id, status").eq("meeting_id", id),
     supabase.from("decisions").select("id, title, status, decision_votes(member_id, vote, conflict, conflict_note)").eq("meeting_id", id).order("created_at"),
+    // Signed minutes come from the archive: minutes first, then the newest documents
+    supabase.from("documents").select("id, title, doc_type, doc_date").eq("waqf_id", meeting.waqf_id).eq("status", "active").order("created_at", { ascending: false }).limit(100),
   ]);
+  const minutesDoc = meeting.documents as unknown as { id: string; title: string } | null;
+  const docOptions = [...(docs || [])].sort((a, b) => Number(b.doc_type === "minutes") - Number(a.doc_type === "minutes"))
+    .map((x) => [x.id, `${x.doc_type === "minutes" ? "محضر · " : ""}${x.title}${x.doc_date ? ` (${x.doc_date})` : ""}`] as [string, string]);
   const attOf = new Map((attendance || []).map((a) => [a.member_id, a.status]));
   const nameOf = new Map((members || []).map((m) => [m.id, m.full_name]));
   const present = (members || []).filter((m) => attOf.get(m.id) === "present");
@@ -47,8 +51,35 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
       <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
         <Pill map={MEET_AR} value={meeting.status} />
         <span className={s.muted}>{present.length} حاضر من {(members || []).length} عضو</span>
-        {canEdit && attendance?.length ? <StatusButtons id={meeting.id} action={documentMeeting} options={[{ value: "documented", label: "توثيق الاجتماع (يُقفل الحضور والتصويت)" }]} /> : null}
       </div>
+
+      <section className={s.panel}>
+        <h2>المحضر الموقّع</h2>
+        {documented ? (
+          minutesDoc ? (
+            <div className={s.summary}>
+              <div><span>المحضر</span><b><Link href="/dashboard/ocr">{minutesDoc.title}</Link></b></div>
+              <div><span>تاريخ التوقيع</span><b>{meeting.minutes_signed_on}</b></div>
+              <div><span>الموقّعون</span><b>{meeting.minutes_signatories}</b></div>
+            </div>
+          ) : <p className={s.muted}>وُثّق هذا الاجتماع قبل اشتراط المحضر الموقّع.</p>
+        ) : !isStaff ? (
+          <p className={s.muted}>يوثّق المدير أو المشرف الاجتماع بإرفاق محضره الموقّع.</p>
+        ) : !attendance?.length && (members || []).length ? (
+          <p className={s.muted}>سجّل الحضور أولاً، ثم أرفق المحضر الموقّع لتوثيق الاجتماع.</p>
+        ) : docOptions.length ? (
+          <>
+            <p className={s.muted}>ارفع المحضر الموقّع في <Link href="/dashboard/ocr">أرشيف المستندات</Link> (النوع: محضر اجتماع)، ثم اختره هنا. التوثيق يُقفل الاجتماع وحضوره وتصويته.</p>
+            <AdminForm action={documentMeeting} hidden={{ id: meeting.id }} submit="توثيق الاجتماع بالمحضر" fields={[
+              { name: "minutes_document_id", label: "المحضر الموقّع", type: "select", options: docOptions },
+              { name: "minutes_signed_on", label: "تاريخ التوقيع", type: "date" },
+              { name: "minutes_signatories", label: "الموقّعون", placeholder: "مثال: رئيس المجلس، أمين السر" },
+            ]} />
+          </>
+        ) : (
+          <p className={s.muted}>لا مستندات في الأرشيف. ارفع المحضر الموقّع في <Link href="/dashboard/ocr">أرشيف المستندات</Link> أولاً.</p>
+        )}
+      </section>
 
       <section className={s.panel}>
         <h2>الحضور</h2>

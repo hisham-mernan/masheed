@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { getDocumentFile, setDocumentArchived } from "@/app/actions";
 
-const TYPE_AR: Record<string, string> = { sukuk: "صك وقف", contract: "عقد", receipt: "إيصال", other: "أخرى" };
+const TYPE_AR: Record<string, string> = { sukuk: "صك وقف", contract: "عقد", receipt: "إيصال", minutes: "محضر اجتماع", other: "أخرى" };
 
 export default function DocumentList({ documents, isAdmin }: { documents: any[]; isAdmin: boolean }) {
   const router = useRouter();
