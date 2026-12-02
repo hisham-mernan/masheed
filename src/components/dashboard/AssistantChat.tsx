@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { askAssistant } from "@/app/actions";
 
-const SUGGESTIONS = ["ما وضع الزكاة الحالي؟", "كم ريع متاح للتوزيع؟", "ما حالة مهام الصيانة؟", "هل أصولي جاهزة لطرح الصكوك؟", "ما حالة الحوكمة والقرارات؟", "كيف أصدر تقرير PDF؟"];
+const SUGGESTIONS = ["ما وضع الزكاة الحالي؟", "كم ريع متاح للتوزيع؟", "ما حالة مهام الصيانة؟", "هل الوقف جاهز لإدراج فرصة؟", "ما حالة الحوكمة والقرارات؟", "كيف أصدر تقرير PDF؟"];
 
 export default function AssistantChat() {
   const [messages, setMessages] = useState<{ sender: "user" | "ai"; text: string }[]>([

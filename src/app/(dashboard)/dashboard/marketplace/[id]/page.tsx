@@ -24,8 +24,15 @@ export default async function ListingReviewPage({ params }: { params: Promise<{ 
     ["العائد المتوقع", l.expected_return || "—"],
     ["المدة", l.duration_months ? `${l.duration_months} شهراً` : "—"],
     ["المسؤول", `${l.contact_name || "—"} · ${l.contact_phone || ""}`],
+    ["ترخيص جمع التبرعات", l.licence_ref ? `${l.licence_ref} · ينتهي ${l.licence_expires}` : "غير مسجل"],
     ["تاريخ الطلب", dateAr(l.created_at)],
+    ["المراجعة الأولى", l.first_review_at ? dateAr(l.first_review_at) : "—"],
+    ["الاعتماد", l.approved_at ? dateAr(l.approved_at) : "—"],
   ];
+  const options: [string, string][] = l.status === "pending" ? [["reviewed", "مراجعة أولى: البيانات والمستندات سليمة"], ["rejected", "رفض"]]
+    : l.status === "reviewed" ? [["approved", "اعتماد ونشر لتسجيل الاهتمام"], ["rejected", "رفض"]]
+    : ["approved", "trading"].includes(l.status) ? [["withdrawn", "سحب من النشر"]] : [];
+  const firstReviewer = l.first_review_by === ctx!.user.id;
 
   return (
     <div className="fade-in">
@@ -44,11 +51,14 @@ export default async function ListingReviewPage({ params }: { params: Promise<{ 
         {ctx!.isPlatformAdmin && (
           <section className={s.panel}>
             <h2>قرار المراجعة</h2>
-            <p>الاعتماد ينشر الفرصة على investment.masheedwaqf.com فوراً. عند الرفض اكتب السبب ليصل إلى الجهة.</p>
-            <AdminForm action={reviewListing} submit="احفظ القرار" hidden={{ id: l.id }} fields={[
-              { name: "decision", label: "القرار", type: "select", options: l.status === "approved" ? [["trading", "متاح للاستثمار"], ["rejected", "إيقاف ورفض"]] : [["approved", "اعتماد ونشر"], ["rejected", "رفض"]] },
-              { name: "note", label: "ملاحظة للجهة", type: "textarea", optional: true },
-            ]} />
+            <p>يمر الطلب بمراجعتين من مديرَي منصة مختلفين: مراجعة أولى، ثم اعتماد ينشر الفرصة على investment.masheedwaqf.com لتسجيل الاهتمام فقط، دون قبول أي مال. لا يُعتمد دون ترخيص ساري لجمع التبرعات. عند الرفض أو السحب اكتب السبب ليصل إلى الجهة.</p>
+            {l.status === "reviewed" && firstReviewer && <div className={`${s.alert} ${s.alertInfo}`}>راجعت هذا الطلب أولاً، فيعتمده مدير منصة آخر.</div>}
+            {options.length > 0 && !(l.status === "reviewed" && firstReviewer) ? (
+              <AdminForm action={reviewListing} submit="احفظ القرار" hidden={{ id: l.id }} fields={[
+                { name: "decision", label: "القرار", type: "select", options },
+                { name: "note", label: "ملاحظة للجهة", type: "textarea", optional: true },
+              ]} />
+            ) : options.length === 0 ? <p className={s.hint}>الطلب مقفل.</p> : null}
           </section>
         )}
       </div>

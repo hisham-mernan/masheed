@@ -13,14 +13,14 @@ export default async function MarketplaceStatusPage() {
     supabase.from("listing_requests").select("*, assets(name), waqfs(name)").in("status", ["approved", "trading"]), scope
   ).order("created_at", { ascending: false });
 
-  const trading = (listings || []).filter(l => l.status === "trading");
+  const trading = listings || [];
   const totalVolume = trading.reduce((s, l) => s + Number(l.target_funding || 0), 0);
 
   return (
     <div className="fade-in">
       <div className={styles.header}>
         <div className={styles.titleInfo}>
-          <h1>حالة السوق والتداول</h1>
+          <h1>الفرص المنشورة</h1>
           <p>الفرص المعتمدة والمنشورة على منصة وقف مَشيد.</p>
         </div>
         <div className={styles.actions}>
@@ -31,7 +31,7 @@ export default async function MarketplaceStatusPage() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "1rem", marginTop: "1.5rem" }}>
         {[
           { label: "فرص منشورة", value: trading.length, color: "#10B981" },
-          { label: "معتمدة بانتظار التداول", value: (listings || []).filter(l => l.status === "approved").length, color: "#3B82F6" },
+          { label: "لا تداول على المنصة", value: "—", color: "#3B82F6" },
           { label: "التمويل المستهدف", value: `${Math.round(totalVolume).toLocaleString()} ر.س`, color: "#8561AD" },
         ].map(s => (
           <div key={s.label} className="glass-card" style={{ padding: "1rem 1.25rem", borderTop: `3px solid ${s.color}` }}>
@@ -55,7 +55,7 @@ export default async function MarketplaceStatusPage() {
                 <td style={{ fontWeight: 700 }}>{Number(l.target_funding).toLocaleString()} ر.س</td>
                 <td>
                   <span style={{ padding: "0.2rem 0.55rem", borderRadius: "6px", fontSize: "0.75rem", fontWeight: 700, background: l.status === "trading" ? "#F0FDF4" : "#EFF6FF", color: l.status === "trading" ? "#15803D" : "#1D4ED8" }}>
-                    {l.status === "trading" ? "مفتوح لتسجيل الاهتمام" : "معتمد"}
+                    منشور لتسجيل الاهتمام
                   </span>
                 </td>
               </tr>

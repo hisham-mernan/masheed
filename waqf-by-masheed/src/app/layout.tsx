@@ -7,8 +7,8 @@ const plexArabic = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: 
 const cairo = Cairo({ subsets: ["arabic", "latin"], variable: "--font-cairo", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "وقف مَشيد | استثمر في أوقافٍ مؤهّلة",
-  description: "منصة وقف مَشيد: فرص استثمارية من جهات وقفية موثوقة، تمر بمراجعة مالية وحوكمية قبل نشرها.",
+  title: "وقف مَشيد | فرص وقفية معتمدة",
+  description: "منصة وقف مَشيد: فرص من أوقاف مرخص لها بجمع التبرعات، بعد مراجعتين مستقلتين، لتسجيل الاهتمام دون أي دفع على المنصة.",
   icons: { icon: "/brand/masheed-mark-waqf.svg" },
 };
 

@@ -17,8 +17,8 @@ export function WqShell({ openCount, children }: { openCount: number; children: 
 
 function WqFooter() {
   const cols: [string, [string, string][]][] = [
-    ["المنصة", [["/opportunities", "الفرص الاستثمارية"], ["/about", "كيف تعمل المنصة"], ["/auth/signup", "أنشئ حسابك"]]],
-    ["حسابك", [["/auth/login", "تسجيل الدخول"], ["/auth/signup", "حساب جديد"], ["/#interest", "سجّل اهتمامك"]]],
+    ["المنصة", [["/opportunities", "الفرص الوقفية"], ["/about", "كيف تعمل المنصة"], ["/auth/signup", "أنشئ حسابك"]]],
+    ["حسابك", [["/auth/login", "تسجيل الدخول"], ["/dashboard", "اهتماماتي"], ["/#interest", "سجّل اهتمامك"]]],
     ["الشركة", [[MAIN_URL + "/#about", "عن مَشيد"], [MAIN_URL + "/#contact", "تواصل معنا"], [MAIN_URL, "منظومة مَشيد"]]],
   ];
   return (
@@ -28,9 +28,9 @@ function WqFooter() {
           <div className="wb-foot__brand">
             <Link className="wb-brand wb-brand--light" href="/">
               <img src="/brand/masheed-mark-waqf.svg" alt="" />
-              <span><b>وقف مَشيد</b><small>منصة الاستثمار الوقفي</small></span>
+              <span><b>وقف مَشيد</b><small>منصة الفرص الوقفية</small></span>
             </Link>
-            <p>منصة تتيح للمستثمرين الوصول إلى فرصٍ وقفيةٍ مؤهّلة، بمسار مراجعةٍ منظّم وإفصاحٍ كامل.</p>
+            <p>منصة تعرض فرصاً وقفيةً معتمدة لتسجيل الاهتمام بها، بمراجعتين مستقلتين وترخيص ساري. لا يُدفع أي مال على المنصة.</p>
             <a className="wb-foot__sister" href={SYSTEM_URL}>
               <img src="/brand/masheed-mark.svg" alt="" />
               <span><small>من منظومة مَشيد</small><b>نظام مَشيد — لإدارة الأوقاف</b></span>

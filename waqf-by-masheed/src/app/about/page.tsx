@@ -8,27 +8,27 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "عن المنصة | وقف مَشيد",
-  description: "منصة استثمارٍ للفرص الوقفية المؤهّلة، مرتبطة بنظام مَشيد لإدارة الأوقاف، بمسار مراجعة قبل النشر.",
+  description: "منصة لعرض الفرص الوقفية المعتمدة وتسجيل الاهتمام بها، مرتبطة بنظام مَشيد لإدارة الأوقاف، دون أي دفع على المنصة.",
 };
 
 export default async function AboutPage() {
-  const open = (await getListings()).filter((l) => l.status === "approved").length;
+  const open = (await getListings()).length;
   return (
     <WqShell openCount={open}>
-      <WbPageHead crumbs={[[null, "عن المنصة"]]} title="منصة استثمارٍ للفرص الوقفية المؤهّلة"
-        lead="إذا كان نظام مَشيد هو البيئة التي تُدار فيها الجهة الوقفية من الداخل، فإن وقف مَشيد هو البيئة التي تصل من خلالها الفرص إلى المستثمرين." />
+      <WbPageHead crumbs={[[null, "عن المنصة"]]} title="منصة لعرض الفرص الوقفية المعتمدة"
+        lead="إذا كان نظام مَشيد هو البيئة التي تُدار فيها الجهة الوقفية من الداخل، فإن وقف مَشيد هو النافذة التي تُعرض منها فرصها المعتمدة على المهتمين، لتسجيل الاهتمام فقط." />
       <section className="wb-sec" style={{ paddingTop: 72 }}>
         <div className="wb-wrap wb-grid3">
-          {([["eye", "نافذة استثمارية موحّدة", "استعراض تفاصيل الفرصة، وفهم طبيعتها، ودراسة العائد المتوقع في مكانٍ واحد."], ["shield", "الثقة تبدأ قبل الاستثمار", "مراجعة للبيانات المالية والتقييمات المستقلة والمخاطر والحوكمة قبل النشر."], ["layers", "ربط مباشر مع نظام مَشيد", "تُستفاد بيانات الوقف الموجودة في النظام، فيصبح الإدراج ملفاً استثمارياً متكاملاً."]] as [IconName, string, string][]).map(([i, t, d]) => (
+          {([["eye", "نافذة واحدة للفرص", "تفاصيل الفرصة ومستنداتها والوقف الذي يعرضها في مكانٍ واحد."], ["shield", "مراجعتان وترخيص", "مختصّان مختلفان يراجعان الفرصة، ولا تُعرض دون ترخيص ساري لجمع التبرعات."], ["layers", "ربط مباشر مع نظام مَشيد", "يُبنى الإدراج على سجلات الوقف في النظام: الصك والأصول والقوائم ومؤشر الامتثال."]] as [IconName, string, string][]).map(([i, t, d]) => (
             <div key={t} className="wb-card"><span className="wb-ico"><Icon n={i} s={22} /></span><h3 className="wb-h3">{t}</h3><p className="wb-p">{d}</p></div>
           ))}
         </div>
       </section>
       <section className="wb-sec wb-sec--canvas">
         <div className="wb-wrap">
-          <WbHead center eyebrow="مسار الإدراج" title="كيف تتحول الفرصة الوقفية إلى فرصةٍ استثمارية." />
+          <WbHead center eyebrow="مسار الإدراج" title="كيف تصل الفرصة الوقفية إلى العرض." />
           <div className="wq-how wq-how--5">
-            {([["send", "طلب إدراج", "تتقدم الجهة الوقفية بطلبها"], ["fileText", "تجهيز الفرصة", "البيانات والتقييمات والمستندات"], ["search", "مراجعة ودراسة", "مالية وقانونية وحوكمية"], ["checkSquare", "اعتماد", "من لجنة المراجعة"], ["eye", "نشر", "تُعرض على المستثمرين"]] as [IconName, string, string][]).map(([i, t, d], n) => (
+            {([["send", "طلب إدراج", "يتقدم الوقف بطلبه من نظام مَشيد"], ["fileText", "الترخيص والمستندات", "ترخيص جمع التبرعات والصكوك والتقييمات"], ["search", "مراجعة أولى", "من مختصّ في مَشيد"], ["checkSquare", "اعتماد", "من مختصّ ثانٍ غير المراجع الأول"], ["eye", "عرض", "لتسجيل الاهتمام فقط"]] as [IconName, string, string][]).map(([i, t, d], n) => (
               <div key={t} className="wq-how__s"><span className="wq-how__n wb-num">{n + 1}</span><span className="wb-ico"><Icon n={i} s={22} /></span><h3 className="wb-h3">{t}</h3><p className="wb-p">{d}</p></div>
             ))}
           </div>
@@ -36,7 +36,7 @@ export default async function AboutPage() {
       </section>
       <section className="wb-sec">
         <div className="wb-wrap wb-grid2">
-          {([["قبل الاستثمار", ["استعراض الفرص ومقارنتها", "قراءة تفاصيل الأصل والمؤشرات المالية", "مراجعة المستندات والإفصاحات", "حاسبة العائد ومحاكاة السيناريوهات"]], ["بعد الاستثمار", ["متابعة أداء استثمارك", "التحديثات والتقارير الدورية", "مراحل التنفيذ لكل مشروع", "توزيعات الأرباح بحسب شروط الفرصة"]]] as [string, string[]][]).map(([t, l]) => (
+          {([["على المنصة", ["استعراض الفرص ومقارنتها", "قراءة تفاصيل الأصل والوقف", "تسجيل الاهتمام باسمك وجوالك", "متابعة اهتماماتك من حسابك"]], ["ما لا تفعله المنصة", ["لا تقبل أي مال", "لا تبيع حصصاً ولا تتداولها", "لا تعد بعوائد", "لا تُلزمك بشيء عند تسجيل الاهتمام"]]] as [string, string[]][]).map(([t, l]) => (
             <div key={t} className="wb-card"><h3 className="wb-h3" style={{ fontSize: 24 }}>{t}</h3><Checks items={l} /></div>
           ))}
         </div>
@@ -47,7 +47,7 @@ export default async function AboutPage() {
           <WbFaq items={WQ_FAQ} />
         </div>
       </section>
-      <WbCta title="جهة وقفية لديها فرصة مؤهّلة؟" text="قدّم طلب إدراج، وسيتواصل معك فريق المراجعة لتجهيز ملفك الاستثماري."
+      <WbCta title="جهة وقفية لديها فرصة؟" text="قدّم طلب الإدراج من نظام مَشيد بعد استيفاء متطلبات الجاهزية وترخيص جمع التبرعات."
         actions={<a className="wb-btn wb-btn--light wb-btn--lg" href={SYSTEM_URL + "/contact"}>اطلب إدراج فرصة</a>} />
     </WqShell>
   );

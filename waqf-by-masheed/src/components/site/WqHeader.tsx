@@ -7,7 +7,7 @@ import Icon from "./Icon";
 
 const NAV: [string, string][] = [
   ["/", "الرئيسية"],
-  ["/opportunities", "الفرص الاستثمارية"],
+  ["/opportunities", "الفرص الوقفية"],
   ["/about", "عن المنصة"],
 ];
 
@@ -27,7 +27,7 @@ export default function WqHeader({ openCount }: { openCount: number }) {
           <div className="wb-wrap wb-ann__in">
             <span className="wb-ann__dot" />
             <span>
-              <span className="wb-num">{openCount}</span> {openCount === 1 ? "فرصة وقفية متاحة" : "فرص وقفية متاحة"} الآن. <Link href="/opportunities">استعرض الفرص</Link>
+              <span className="wb-num">{openCount}</span> {openCount === 1 ? "فرصة وقفية معروضة" : "فرص وقفية معروضة"} الآن. <Link href="/opportunities">استعرض الفرص</Link>
             </span>
           </div>
         </div>
@@ -36,7 +36,7 @@ export default function WqHeader({ openCount }: { openCount: number }) {
         <div className="wb-wrap wb-hdr__in">
           <Link className="wb-brand" href="/">
             <img src="/brand/masheed-mark-waqf.svg" alt="" />
-            <span><b>وقف مَشيد</b><small>منصة الاستثمار الوقفي</small></span>
+            <span><b>وقف مَشيد</b><small>منصة الفرص الوقفية</small></span>
           </Link>
           <nav className="wb-nav" aria-label="القائمة الرئيسية">{links}</nav>
           <div className="wb-hdr__act">

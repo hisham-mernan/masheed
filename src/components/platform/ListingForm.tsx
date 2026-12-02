@@ -100,6 +100,11 @@ export default function ListingForm({ waqfId, assets, defaults }: { waqfId: stri
       </div>
       {field("expected_return", "العائد المتوقع", { maxLength: 80, placeholder: "مثال: 7% سنوياً (تقديري)" }, true)}
       <div className={s.row}>
+        {field("licence_ref", "رقم ترخيص جمع التبرعات من الهيئة", { maxLength: 80, dir: "ltr", style: { textAlign: "right" } }, true)}
+        {field("licence_expires", "تاريخ انتهاء الترخيص", { type: "date" }, true)}
+      </div>
+      <p className={s.hint} style={{ marginTop: "-0.5rem" }}>لا تُنشر الفرصة دون ترخيص ساري لجمع التبرعات من الهيئة العامة للأوقاف (القاعدة R27). يمكن إضافته قبل الاعتماد.</p>
+      <div className={s.row}>
         {field("contact_name", "اسم المسؤول عن الطلب", { maxLength: 120, autoComplete: "name" })}
         {field("contact_phone", "جوال المسؤول", { type: "tel", inputMode: "tel", maxLength: 20, placeholder: "05xxxxxxxx", dir: "ltr", style: { textAlign: "right" } })}
       </div>

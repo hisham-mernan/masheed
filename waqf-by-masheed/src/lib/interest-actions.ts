@@ -1,7 +1,7 @@
 "use server";
 
-import { createClient } from "@supabase/supabase-js";
 import { getListing, titleOf } from "./listings";
+import { createServerSupabaseClient } from "./supabase-server";
 
 export type InterestField = "name" | "phone" | "email" | "investor_type" | "shares" | "message";
 
@@ -51,7 +51,8 @@ export async function registerInterest(_prev: InterestState, formData: FormData)
   if (!url || !key) return failed;
 
   const price = Number(listing?.price_per_share) || 0;
-  const { error } = await createClient(url, key, { auth: { persistSession: false } }).from("investment_interests").insert({
+  // The database fills user_id from the session (migration 30); visitors without one stay anonymous
+  const { error } = await (await createServerSupabaseClient()).from("investment_interests").insert({
     listing_id: listing?.id ?? null,
     listing_title: listing ? titleOf(listing) : null,
     amount: listing && price ? shares * price : null,

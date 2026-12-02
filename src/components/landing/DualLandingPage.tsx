@@ -177,9 +177,9 @@ export default function DualLandingPage() {
             <div className="mw-feature mw-feature--waqf">
               <div className="mw-feature__copy">
                 <span className="mw-feature__brand"><img src="/brand/masheed-mark-waqf.svg" alt="" />وقف مَشيد</span>
-                <h2 className="mw-h2">الثقة تبدأ قبل الاستثمار.</h2>
+                <h2 className="mw-h2">الثقة تبدأ قبل أي التزام.</h2>
                 <p className="mw-p">لا تُطرح الفرصة بمجرد طلب الإدراج؛ بل تمر بمراجعة البيانات المالية والتقييمات المستقلة والمخاطر والحوكمة.</p>
-                <Checks items={["استعراض الفرص ومقارنتها ومحاكاة السيناريوهات", "إفصاح كامل عن الوثائق والمؤشرات المالية", "محفظة شخصية: تقارير دورية وتوزيعات الأرباح"]} />
+                <Checks items={["استعراض الفرص ومقارنتها", "مراجعتان مستقلتان وترخيص جمع تبرعات ساري لكل فرصة", "حسابك: الفرص التي سجّلت اهتمامك بها وحالتها", "لا يُدفع أي مال على المنصة"]} />
                 <div className="mw-path"><span>طلب إدراج</span><span>تجهيز</span><span>مراجعة</span><span>اعتماد</span><span>نشر</span></div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                   <a className="mw-btn mw-btn--gold" href={LINKS.waqfExplore}>استكشف الفرص</a>

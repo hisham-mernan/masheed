@@ -8,17 +8,17 @@ import { getListings } from "@/lib/listings";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "الفرص الاستثمارية | وقف مَشيد",
-  description: "فرص وقفية راجعتها لجنة المراجعة، بمستنداتها ومؤشراتها المالية.",
+  title: "الفرص الوقفية | وقف مَشيد",
+  description: "فرص وقفية معتمدة بعد مراجعتين مستقلتين، لتسجيل الاهتمام فقط.",
 };
 
 export default async function OpportunitiesPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const { type } = await searchParams;
   const listings = await getListings();
-  const open = listings.filter((l) => l.status === "approved").length;
+  const open = listings.length;
   return (
     <WqShell openCount={open}>
-      <WbPageHead crumbs={[[null, "الفرص الاستثمارية"]]} title="الفرص الاستثمارية" lead="فرص وقفية راجعتها لجنة المراجعة، بمستنداتها ومؤشراتها المالية كاملة." />
+      <WbPageHead crumbs={[[null, "الفرص الوقفية"]]} title="الفرص الوقفية" lead="فرص من أوقاف مرخص لها بجمع التبرعات، اعتُمدت بعد مراجعتين مستقلتين. سجّل اهتمامك؛ لا يُدفع أي مال على المنصة." />
       <section className="wb-page">
         <div className="wb-wrap">
           {listings.length > 0 ? (

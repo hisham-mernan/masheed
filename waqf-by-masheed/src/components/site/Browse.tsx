@@ -28,14 +28,6 @@ export default function Browse({ listings, initialType }: { listings: Listing[];
     <div className="wq-browse">
       <aside className="wq-filters" aria-label="تصفية الفرص">
         <div className="wq-filters__head"><b><Icon n="filter" s={18} />التصفية</b><button type="button" onClick={reset}>إعادة الضبط</button></div>
-        <div className="wq-fg">
-          <b>الحالة</b>
-          <div className="wq-pills">
-            {([["all", "الكل"], ["approved", "متاحة"], ["trading", "متداولة"]] as [Status, string][]).map(([k, l]) => (
-              <button key={k} type="button" aria-pressed={status === k} onClick={() => setStatus(k)}>{l}</button>
-            ))}
-          </div>
-        </div>
         {present.length > 0 && (
           <div className="wq-fg">
             <b>نوع الأصل</b>

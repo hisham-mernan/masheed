@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: `${PRIVACY.title} | وقف مَشيد`, description: PRIVACY.lead };
 
 export default async function Page() {
-  const open = (await getListings()).filter((l) => l.status === "approved").length;
+  const open = (await getListings()).length;
   return (
     <WqShell openCount={open}>
       <WbPageHead crumbs={[[null, PRIVACY.title]]} title={PRIVACY.title} lead={PRIVACY.lead} />

@@ -1,80 +1,92 @@
-import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
-import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
-import styles from "../../assets/assets.module.css";
+import { createClient } from "@/lib/supabase/server";
+import { getWaqfScope } from "@/lib/waqf-scope";
+import { nowMs } from "@/lib/account";
+import { loadCompliance } from "@/lib/compliance/load";
+import { PageHead, Pill, s } from "@/components/platform/ui";
+
+export const metadata = { title: "جاهزية الإدراج | مَشيد" };
+
+// What a waqf must show before offering an opportunity to the public, drawn from the
+// Masheed Waqf Rulebook. Every item reads the compliance score's own result for that rule.
+const ITEMS: { codes: string[]; title: string; why: string; fix: string }[] = [
+  { codes: ["R01", "R02"], title: "الوقف مسجل لدى الهيئة وشهادته سارية وتحديثاته مرفوعة", why: "لا يُطرح وقف غير مسجل أو بشهادة منتهية.", fix: "/dashboard/settings" },
+  { codes: ["R03"], title: "كل أصل له صك ومسجل لدى الهيئة", why: "المستثمر يرى أصلاً موثق الملكية.", fix: "/dashboard/assets" },
+  { codes: ["R04", "R05"], title: "حسابات بنكية باسم الوقف، وكل الأموال تمر بها", why: "أي مال يُجمع لاحقاً يدخل حساب الوقف لا غيره.", fix: "/dashboard/settings" },
+  { codes: ["R06", "R09"], title: "مصارف الصك وشروط الواقف مسجلة ومطبقة", why: "الفرصة يجب ألا تخالف شرط الواقف.", fix: "/dashboard/deed" },
+  { codes: ["R19", "R20", "R21"], title: "قوائم مالية مدققة أو معتمدة ومرفوعة للهيئة", why: "أساس أي إفصاح مالي للمهتمين.", fix: "/dashboard/compliance/rules" },
+  { codes: ["R23"], title: "لا تعاقد غير مفصح عنه مع الناظر أو أقاربه", why: "تعارض المصالح يمنع الطرح.", fix: "/dashboard/contracts" },
+  { codes: ["R27"], title: "ترخيص جمع التبرعات من الهيئة", why: "لا تُعتمد فرصة على المنصة دونه.", fix: "/dashboard/compliance/rules?rule=R27#evidence" },
+  { codes: ["R29"], title: "لا طلب من الهيئة متأخر عن موعده", why: "طلب متأخر يعني مخالفة قائمة.", fix: "/dashboard/deadlines" },
+  { codes: ["G13", "G14"], title: "قرار مجلس النظارة بالطرح موثقاً، والقرارات تُتابع", why: "الطرح قرار جوهري يحتاج مبررات وتحليل أثر.", fix: "/dashboard/governance" },
+];
+const STATUS: Record<string, [string, string]> = { ok: ["مستوفى", "pOk"], part: ["جزئياً", "pWait"], no: ["غير مستوفى", "pBad"], na: ["لا ينطبق", "pOff"] };
 
 export default async function ReadinessPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
+  const { data: profile } = await supabase.from("profiles").select("waqf_id, is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
+  const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;
 
-  const [{ data: docs }, { data: tx }, { data: decisions }, { data: assets }, { data: contracts }, { data: meetings }] = await Promise.all([
-    scopeQuery(supabase.from("documents").select("id"), scope),
-    scopeQuery(supabase.from("transactions").select("id"), scope),
-    scopeQuery(supabase.from("decisions").select("id, status"), scope),
-    scopeQuery(supabase.from("assets").select("id, name, valuation, status"), scope),
-    scopeQuery(supabase.from("contracts").select("id, status").eq("status", "active"), scope),
-    scopeQuery(supabase.from("meetings").select("id, status"), scope),
+  if (!waqfId) {
+    return (
+      <div className="fade-in">
+        <PageHead title="جاهزية الإدراج" />
+        <div className={`${s.alert} ${s.alertInfo}`}>{scope === "all" ? "اختر وقفاً محدداً من المبدّل." : "لا يوجد وقف مرتبط بحسابك."}</div>
+      </div>
+    );
+  }
+
+  const [c, { data: licensed }] = await Promise.all([
+    loadCompliance(supabase, waqfId, nowMs()),
+    supabase.from("listing_requests").select("id").eq("waqf_id", waqfId).not("licence_ref", "is", null).gte("licence_expires", new Date().toISOString().slice(0, 10)).limit(1),
   ]);
+  if (!c) return <div className={`${s.alert} ${s.alertErr}`}>تعذّر تحميل بيانات الوقف.</div>;
 
-  // معايير الجاهزية محسوبة من البيانات الفعلية
-  const checks = [
-    { task: "توثيق صك الوقف والمستندات الرسمية في النظام", done: (docs?.length ?? 0) > 0, score: 25, fix: "/dashboard/ocr" },
-    { task: "سجل مالي فعّال (قيود دفتر أستاذ موثقة)", done: (tx?.length ?? 0) >= 3, score: 25, fix: "/dashboard/finance" },
-    { task: "حوكمة فعّالة: اجتماعات وقرارات موثقة لمجلس النظارة", done: (meetings?.length ?? 0) > 0 && (decisions?.length ?? 0) > 0, score: 25, fix: "/dashboard/governance" },
-    { task: "أصول مقيّمة بعقود نشطة (جاهزية فنية وتشغيلية)", done: (assets || []).some(a => Number(a.valuation) > 0) && (contracts?.length ?? 0) > 0, score: 25, fix: "/dashboard/contracts" },
-  ];
-  const totalScore = checks.reduce((s, c) => s + (c.done ? c.score : 0), 0);
-  const verdict = totalScore === 100 ? { text: "جاهز للطرح ✅", color: "#15803D" } : totalScore >= 50 ? { text: "قريب من الجاهزية — أكمل المتطلبات", color: "#B45309" } : { text: "غير جاهز بعد", color: "#DC2626" };
+  const rows = ITEMS.map((it) => {
+    const rs = it.codes.map((code) => c.results.find((r) => r.rule.code === code)).filter((r) => r && r.status !== "na");
+    // A licence entered on a listing application counts for R27 too
+    if (it.codes[0] === "R27" && licensed?.length) return { ...it, state: "ok", notes: ["ترخيص ساري مسجل على طلب إدراج."] };
+    if (!rs.length) return { ...it, state: it.codes[0] === "R27" ? "no" : "na", notes: it.codes[0] === "R27" ? ["سجّل الترخيص دليلاً أو على طلب الإدراج."] : [] };
+    const value = rs.reduce((sum, r) => sum + r!.value, 0) / rs.length;
+    return { ...it, state: value >= 1 ? "ok" : value > 0 ? "part" : "no", notes: rs.map((r) => `${r!.rule.code}: ${r!.note}`) };
+  });
+  const counted = rows.filter((r) => r.state !== "na");
+  const met = counted.filter((r) => r.state === "ok").length;
+  const ready = met === counted.length && !c.capped;
 
   return (
-    <div className="fade-in">
-      <div className={styles.header}>
-        <div className={styles.titleInfo}>
-          <h1>جاهزية طرح الصكوك</h1>
-          <p>فحص جاهزية الوقف قانونياً وحوكمياً ومالياً للطرح في سوق وقف باي مشيد — محسوب من بياناتك الفعلية.</p>
-        </div>
-        <div className={styles.actions}>
-          <Link href="/dashboard/marketplace" className={styles.secBtn} style={{ textDecoration: "none" }}>طلبات الطرح ←</Link>
-        </div>
-      </div>
+    <div className="fade-in" style={{ display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+      <PageHead
+        title="جاهزية الإدراج على منصة وقف مَشيد"
+        lead="ما يلزم الوقف قبل عرض فرصة للعموم، من دليل قواعد الأوقاف. كل بند يقرأ نتيجة القاعدة نفسها في مؤشر الامتثال. الإدراج لعرض الفرصة وتسجيل الاهتمام فقط؛ لا يُقبل مال على المنصة."
+        action={<Link href="/dashboard/marketplace" className={`${s.btn} ${s.btnGhost}`}>طلبات الإدراج</Link>}
+      />
 
-      <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: "1.5rem", marginTop: "1.5rem" }}>
-        <div className="glass-card" style={{ padding: "1.5rem" }}>
-          <h3 style={{ fontSize: "1rem", fontWeight: 700, color: "#8561AD", marginBottom: "1rem" }}>📋 معايير التدقيق</h3>
-          {checks.map((c, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: "1rem", padding: "0.9rem 1rem", marginBottom: "0.6rem", borderRadius: "8px", background: c.done ? "#F0E7FF" : "#F8FAFC", border: `1px solid ${c.done ? "#8561AD" : "#E2E8F0"}` }}>
-              <div style={{ width: 22, height: 22, borderRadius: "6px", border: "2px solid #8561AD", background: c.done ? "#8561AD" : "transparent", color: "white", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: "0.8rem", flexShrink: 0 }}>
-                {c.done && "✓"}
-              </div>
-              <span style={{ flex: 1, fontSize: "0.88rem" }}>{c.task}</span>
-              <span style={{ fontSize: "0.78rem", fontWeight: 700, color: c.done ? "#8561AD" : "#94A3B8" }}>{c.score} نقطة</span>
-              {!c.done && <Link href={c.fix} style={{ fontSize: "0.75rem", color: "#8561AD", fontWeight: 700, textDecoration: "none" }}>أكمل من هنا ←</Link>}
-            </div>
-          ))}
+      <section className={s.panel}>
+        <h2 style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+          {met} من {counted.length} متطلبات مستوفاة
+          <span className={`${s.pill} ${ready ? s.pOk : s.pBad}`}>{ready ? "جاهز لطلب الإدراج" : "غير جاهز بعد"}</span>
+        </h2>
+        {c.capped && <div className={`${s.alert} ${s.alertWarn}`}>توجد قاعدة حرجة غير مستوفاة في مؤشر الامتثال، فلا يُطلب الإدراج حتى تُستوفى.</div>}
+        <div className={s.tableWrap}>
+          <table className={s.table}>
+            <thead><tr><th>المتطلب</th><th>القواعد</th><th>الحالة</th><th></th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.title}>
+                  <td><b>{r.title}</b><div className={s.muted}>{r.why}</div>{r.notes.map((n) => <div key={n} className={s.muted} style={{ fontSize: "0.8rem" }}>{n}</div>)}</td>
+                  <td className={s.num}>{r.codes.join(" · ")}</td>
+                  <td><Pill map={STATUS} value={r.state} /></td>
+                  <td>{r.state !== "ok" && r.state !== "na" && <Link href={r.fix} style={{ color: "#8561AD", fontWeight: 700 }}>أكمل ←</Link>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-
-        <div className="glass-card" style={{ padding: "1.5rem", textAlign: "center", alignSelf: "start" }}>
-          <h3 style={{ fontSize: "1rem", fontWeight: 700, color: "#8561AD" }}>درجة الجاهزية</h3>
-          <div style={{ position: "relative", width: 150, height: 150, margin: "1.25rem auto" }}>
-            <svg viewBox="0 0 120 120" style={{ transform: "rotate(-90deg)" }}>
-              <circle cx="60" cy="60" r="52" fill="none" stroke="#F1F5F9" strokeWidth="12" />
-              <circle cx="60" cy="60" r="52" fill="none" stroke={totalScore === 100 ? "#10B981" : "#8561AD"} strokeWidth="12" strokeLinecap="round"
-                strokeDasharray={`${(totalScore / 100) * 326.7} 326.7`} />
-            </svg>
-            <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-              <span style={{ fontSize: "2rem", fontWeight: 800 }}>{totalScore}٪</span>
-            </div>
-          </div>
-          <div style={{ fontWeight: 700, color: verdict.color }}>{verdict.text}</div>
-          {totalScore === 100 && (
-            <Link href="/dashboard/marketplace" className="btn-primary" style={{ display: "inline-block", marginTop: "1rem", textDecoration: "none" }}>
-              ابدأ طلب الطرح ←
-            </Link>
-          )}
-        </div>
-      </div>
+        {ready && <p style={{ marginTop: "1rem" }}><Link href="/dashboard/marketplace/apply" className={s.btn}>تقديم طلب الإدراج</Link></p>}
+      </section>
     </div>
   );
 }

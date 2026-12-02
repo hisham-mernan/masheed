@@ -194,6 +194,7 @@ export async function submitListing(_: FormState, fd: FormData): Promise<FormSta
     target_funding: text(fd, "target_funding", 20), price_per_share: text(fd, "price_per_share", 20), shares_count: text(fd, "shares_count", 12),
     expected_return: text(fd, "expected_return", 80), duration_months: text(fd, "duration_months", 4),
     contact_name: text(fd, "contact_name", 120), contact_phone: text(fd, "contact_phone", 20), asset_id: text(fd, "asset_id", 40),
+    licence_ref: text(fd, "licence_ref", 80), licence_expires: text(fd, "licence_expires", 10),
   };
   const num = (s: string) => (s ? Number(toLatin(s).replace(/,/g, "")) : NaN);
   const errors: Record<string, string> = {};
@@ -205,6 +206,9 @@ export async function submitListing(_: FormState, fd: FormData): Promise<FormSta
   if (values.shares_count && !(Number.isInteger(num(values.shares_count)) && num(values.shares_count) > 0)) errors.shares_count = "عدد صحيح";
   if (values.duration_months && !(Number.isInteger(num(values.duration_months)) && num(values.duration_months) > 0)) errors.duration_months = "عدد الأشهر";
   if (values.contact_name.length < 2) errors.contact_name = "اكتب اسم المسؤول";
+  if (values.licence_ref && values.licence_ref.length < 2) errors.licence_ref = "رقم الترخيص غير صحيح";
+  if (values.licence_expires && !/^\d{4}-\d{2}-\d{2}$/.test(values.licence_expires)) errors.licence_expires = "تاريخ غير صحيح";
+  if (!!values.licence_ref !== !!values.licence_expires) errors.licence_expires = "أدخل رقم الترخيص وتاريخ انتهائه معاً";
   const phone = phoneOf(values.contact_phone);
   if (!PHONE.test(phone)) errors.contact_phone = "رقم الجوال غير صحيح";
   const docs = fd.getAll("documents").map(String).filter(Boolean);
@@ -219,6 +223,7 @@ export async function submitListing(_: FormState, fd: FormData): Promise<FormSta
     shares_count: values.shares_count ? num(values.shares_count) : Math.floor(num(values.target_funding) / num(values.price_per_share)) || null,
     expected_return: values.expected_return || null, duration_months: values.duration_months ? num(values.duration_months) : null,
     contact_name: values.contact_name, contact_phone: phone, documents: docs.slice(0, 10),
+    licence_ref: values.licence_ref || null, licence_expires: values.licence_expires || null,
   });
   if (error) return { status: "error", message: "تعذّر إرسال الطلب. تأكد من صلاحيتك (مدير أو مشرف الوقف).", values };
   revalidatePath("/dashboard/marketplace");
@@ -270,16 +275,29 @@ export async function assignConsultant(_: FormState, fd: FormData): Promise<Form
   return { status: "ok", message: "عُيّن المستشار" };
 }
 
+// Two different platform admins: a first review, then the approval that publishes. The
+// database enforces the order, the two people and the fundraising licence (migration 30).
+const LISTING_ERR: [string, string][] = [
+  ["same_reviewer", "الاعتماد من مدير منصة غير من راجع الطلب أولاً"],
+  ["needs_first_review", "يحتاج الطلب مراجعة أولى قبل الاعتماد"],
+  ["licence_missing", "لا يُعتمد دون رقم ترخيص جمع التبرعات من الهيئة وتاريخ انتهائه"],
+  ["licence_expired", "ترخيص جمع التبرعات منتهٍ"],
+  ["reason_required", "اكتب السبب ليصل إلى الجهة"],
+  ["listing_closed", "الطلب مقفل"],
+  ["no_trading", "لا تداول على المنصة"],
+];
 export async function reviewListing(_: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requirePlatformAdmin();
   const decision = text(fd, "decision", 20);
-  if (!["approved", "rejected", "trading"].includes(decision)) return { status: "error", message: "قرار غير صالح" };
+  if (!["reviewed", "approved", "rejected", "withdrawn"].includes(decision)) return { status: "error", message: "قرار غير صالح" };
   const note = text(fd, "note");
-  if (decision === "rejected" && note.length < 5) return { status: "error", message: "اكتب سبب الرفض ليصل إلى الجهة" };
-  const { error } = await supabase.from("listing_requests").update({ status: decision, review_note: note || null, reviewed_at: new Date().toISOString() }).eq("id", text(fd, "id", 40));
-  if (error) return { status: "error", message: error.message };
+  const { data, error } = await supabase.from("listing_requests").update({ status: decision, review_note: note || null }).eq("id", text(fd, "id", 40)).select("id");
+  if (error || !data?.length) return { status: "error", message: LISTING_ERR.find(([k]) => error?.message.includes(k))?.[1] || "تعذّر حفظ القرار" };
   revalidatePath("/dashboard/marketplace", "layout");
-  return { status: "ok", message: decision === "rejected" ? "رُفض الطلب" : "اعتُمد الطلب ويظهر الآن على منصة الاستثمار" };
+  return {
+    status: "ok",
+    message: decision === "reviewed" ? "سُجّلت المراجعة الأولى؛ يعتمده مدير منصة آخر" : decision === "approved" ? "اعتُمد الطلب ويظهر الآن على منصة الاستثمار لتسجيل الاهتمام" : decision === "withdrawn" ? "سُحب من النشر" : "رُفض الطلب",
+  };
 }
 
 export async function grantPackageAdmin(_: FormState, fd: FormData): Promise<FormState> {

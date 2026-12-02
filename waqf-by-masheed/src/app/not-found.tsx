@@ -14,7 +14,7 @@ export default function NotFound() {
           <p className="wb-lead">ربما تغيّر الرابط، أو لم تعد الفرصة معروضة. يمكنك العودة إلى الرئيسية أو تصفّح الفرص المتاحة.</p>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center", marginTop: 8 }}>
             <Link className="wb-btn wb-btn--pri" href="/">الرئيسية</Link>
-            <Link className="wb-btn wb-btn--ghost" href="/opportunities">الفرص الاستثمارية</Link>
+            <Link className="wb-btn wb-btn--ghost" href="/opportunities">الفرص الوقفية</Link>
           </div>
         </div>
       </section>

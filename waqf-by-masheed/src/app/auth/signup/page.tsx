@@ -10,7 +10,6 @@ export default function SignupPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [waqfName, setWaqfName] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -29,7 +28,8 @@ export default function SignupPage() {
       options: {
         data: {
           full_name: fullName,
-          waqf_name: waqfName || undefined,
+          // A plain investor login: no account and no waqf. Waqfs register in نظام مَشيد.
+          investor: "true",
         },
       },
     });
@@ -75,7 +75,7 @@ export default function SignupPage() {
             <span className="text-4xl font-bold text-foreground">وقف</span>
             <span className="text-4xl font-light text-accent mr-1">مشيد</span>
           </Link>
-          <p className="text-muted mt-3">أنشئ حسابك وابدأ رحلتك الوقفية</p>
+          <p className="text-muted mt-3">حساب لمتابعة الفرص التي تسجّل اهتمامك بها</p>
         </div>
 
         <form onSubmit={handleSignup} className="bg-card rounded-2xl p-8 border border-border shadow-sm space-y-5">
@@ -132,18 +132,7 @@ export default function SignupPage() {
               </button>
             </div>
           </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-2">اسم الوقف <span className="text-muted font-normal">(اختياري)</span></label>
-            <input
-              type="text"
-              value={waqfName}
-              onChange={(e) => setWaqfName(e.target.value)}
-              className="w-full px-4 py-3 bg-background border border-border rounded-xl text-foreground focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all"
-              placeholder="مثال: وقف آل سعود الخيري"
-            />
-            <p className="text-muted text-xs mt-1.5">إذا كنت ناظر وقف وترغب في تسجيله على المنصة</p>
-          </div>
+            <p className="text-muted text-xs">ناظر وقف يريد إدارة وقفه أو إدراج فرصة؟ <a href="https://system.masheedwaqf.com/register" className="text-accent font-semibold">سجّل في نظام مَشيد</a>.</p>
 
           <button
             type="submit"

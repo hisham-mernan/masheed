@@ -199,7 +199,7 @@ export function WaqfScreen({ style }: { style?: React.CSSProperties }) {
     <div className="mw-screen mw-scr-waqf" style={style} aria-hidden="true">
       <div className="mw-scr-waqf__top">
         <b><img src="/brand/masheed-mark-waqf.svg" alt="" />وقف مَشيد</b>
-        <span>الفرص</span><span>محفظتي</span><span>التقارير</span>
+        <span>الفرص</span><span>اهتماماتي</span><span>عن المنصة</span>
         <em>إدراج فرصة</em>
       </div>
       <div className="mw-scr-waqf__body">
@@ -216,12 +216,10 @@ export function WaqfScreen({ style }: { style?: React.CSSProperties }) {
                 <small>{o.tag}</small>
                 <b>{o.name}</b>
                 <div className="mw-scr-opp__kpis">
-                  <span>العائد المتوقع<b className="mw-num is-gold">{o.ret}</b></span>
-                  <span>الحد الأدنى (ر.س)<b className="mw-num">{o.min}</b></span>
+                  <span>قيمة الحصة (ر.س)<b className="mw-num">{o.min}</b></span>
                   <span>المدة<b>{o.term}</b></span>
                 </div>
-                <div className="mw-scr-opp__bar" style={{ ["--p" as string]: o.p }}><i /></div>
-                <span>اكتمال التمويل <b className="mw-num">{o.p}</b></span>
+                <span>لتسجيل الاهتمام</span>
               </div>
             </div>
           ))}

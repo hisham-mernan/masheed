@@ -163,9 +163,9 @@ function IntegrationSection() {
 
 /* ───────── قسم السوق الوقفي ───────── */
 const SOUQ_TYPES = [
-  { icon: ICONS.building, title: "أوقاف عقارية", desc: "مجمعات سكنية وتجارية بعوائد ثابتة من الإيجارات.", badge: "للسعوديين" },
-  { icon: ICONS.coins, title: "أوقاف نقدية", desc: "محافظ مالية استثمارية بعوائد تشغيلية — متاحة للمواطن والمقيم.", badge: "للجميع" },
-  { icon: ICONS.leaf, title: "أوقاف زراعية", desc: "مزارع نخيل وحبوب بعوائد موسمية من المحاصيل.", badge: "للسعوديين" },
+  { icon: ICONS.building, title: "أوقاف عقارية", desc: "مجمعات سكنية وتجارية يُوجَّه ريع إيجاراتها لمصارف الوقف.", badge: "عقاري" },
+  { icon: ICONS.coins, title: "أوقاف نقدية", desc: "أوقاف نقدية تُدار وفق سياسة استثمار معتمدة من مجلس النظارة.", badge: "نقدي" },
+  { icon: ICONS.leaf, title: "أوقاف زراعية", desc: "مزارع نخيل وحبوب يُوجَّه ريع محاصيلها لمصارف الوقف.", badge: "زراعي" },
 ];
 
 function SouqSection() {
@@ -175,13 +175,13 @@ function SouqSection() {
         <div className={`${styles.sectionHead} reveal`}>
           <span className={styles.souqTag}>وقف باي مَشيد — السوق الوقفي</span>
           <h2 className={styles.sectionTitle}>
-            صكوك وقفية رقمية،
+            فرص وقفية معتمدة،
             <br />
             <span style={{ color: "#17573F" }}>أصل محفوظ وريع موجّه</span>
           </h2>
           <p className={styles.sectionDesc}>
-            المنصة تتيح شراء صكوك وقفية في أوقاف متنوعة — عادية أو موّكنة —
-            للمواطن والمقيم. أصلك لا يُباع، وريعه توجّهه لمن تشاء من مستحقي الخير.
+            تعرض المنصة فرصاً من أوقاف مرخص لها بجمع التبرعات من الهيئة العامة للأوقاف، بعد مراجعتين مستقلتين.
+            يسجّل المهتم اهتمامه ويتواصل معه الفريق؛ لا يُدفع أي مال على المنصة.
           </p>
         </div>
 
@@ -209,10 +209,10 @@ function SouqSection() {
 
 /* ───────── قسم الحوكمة ───────── */
 const TRUST = [
-  { icon: ICONS.shield, title: "توافق شرعي", desc: "ضوابط الوقف وفق أحكام الشريعة معتمدة في كل عملية." },
+  { icon: ICONS.shield, title: "شروط الواقف أولاً", desc: "مصارف الصك وشروط الواقف مسجلة، ويُفحص الصرف عليها." },
   { icon: ICONS.users, title: "فصل الصلاحيات", desc: "أدوار واضحة: ناظر، مدير، معتمد — لا أحد يتحكم وحده." },
   { icon: ICONS.doc, title: "سجل تدقيق", desc: "كل إجراء موثق بمن قام به ومتى — قابل للمراجعة دائماً." },
-  { icon: ICONS.registry, title: "بيانات في المملكة", desc: "استضافة محلية وامتثال كامل للأنظمة السعودية." },
+  { icon: ICONS.registry, title: "حماية البيانات", desc: "وصول حسب الدور، وسجلات لا تُحذف، وبيانات المستفيد له وحده." },
 ];
 
 function TrustSection() {
@@ -253,7 +253,7 @@ function FinalCta() {
         </p>
         <div className={styles.finalActions}>
           <Link href="/register" className={styles.finalBtnLight}>أنشئ وقفك الآن</Link>
-          <a href={MARKET_URL} className={styles.finalBtnSand}>تصفّح الصكوك الوقفية</a>
+          <a href={MARKET_URL} className={styles.finalBtnSand}>تصفّح الفرص الوقفية</a>
         </div>
       </div>
     </section>

@@ -63,5 +63,6 @@ export const CATEGORY: Record<string, { label: string; icon: "home" | "layers" |
 export const categoryKey = (l: Listing) => l.category || l.asset_category || "";
 export const categoryOf = (l: Listing) => CATEGORY[categoryKey(l)] ?? { label: "أصل وقفي", icon: "home" as const };
 export const titleOf = (l: Listing) => l.title || l.asset_name || "فرصة وقفية";
-export const statusLabel = (l: Listing) => (l.status === "trading" ? "متداولة" : "متاحة للاستثمار");
+// Nothing is traded on the platform: every published listing is open for registering interest
+export const statusLabel = (_l: Listing) => "معروضة لتسجيل الاهتمام";
 export const fmt = (n: number | null | undefined) => Math.round(Number(n) || 0).toLocaleString("en-US");

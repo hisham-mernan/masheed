@@ -12,7 +12,7 @@ type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const l = await getListing((await params).id);
-  return l ? { title: `${titleOf(l)} | وقف مَشيد`, description: `فرصة وقفية${l.waqf_name ? " تابعة لـ" + l.waqf_name : ""} — سجّل اهتمامك بالاستثمار.` } : {};
+  return l ? { title: `${titleOf(l)} | وقف مَشيد`, description: `فرصة وقفية${l.waqf_name ? " تابعة لـ" + l.waqf_name : ""}. سجّل اهتمامك؛ لا يُدفع أي مال على المنصة.` } : {};
 }
 
 // One real listing (ui_kits/waqf-website WqOpportunity). The design's tabs for documents,
@@ -24,13 +24,13 @@ export default async function OpportunityPage({ params }: Props) {
   if (!l) notFound();
   const c = categoryOf(l);
   const price = Number(l.price_per_share) || 0;
-  const others = all.filter((x) => x.id !== l.id && x.status === "approved").slice(0, 3);
+  const others = all.filter((x) => x.id !== l.id).slice(0, 3);
 
   return (
-    <WqShell openCount={all.filter((x) => x.status === "approved").length}>
+    <WqShell openCount={all.length}>
       <section className="wb-page" style={{ paddingTop: 28 }}>
         <div className="wb-wrap">
-          <Crumbs crumbs={[["/opportunities", "الفرص الاستثمارية"], [null, titleOf(l)]]} />
+          <Crumbs crumbs={[["/opportunities", "الفرص الوقفية"], [null, titleOf(l)]]} />
           <div className="wq-dhead">
             <OpChips l={l} />
             <h1 className="wb-h2">{titleOf(l)}</h1>
@@ -52,15 +52,14 @@ export default async function OpportunityPage({ params }: Props) {
                   <div><span>الفرصة</span><b>{titleOf(l)}</b></div>
                   <div><span>النوع</span><b>{c.label}</b></div>
                   {l.city && <div><span>المدينة</span><b>{l.city}</b></div>}
-                  {l.expected_return && <div><span>العائد المتوقع (تقديري)</span><b>{l.expected_return}</b></div>}
-                  {l.duration_months && <div><span>مدة الاستثمار</span><b><span className="wb-num">{l.duration_months}</span> شهراً</b></div>}
+                  {l.duration_months && <div><span>المدة</span><b><span className="wb-num">{l.duration_months}</span> شهراً</b></div>}
                   <div><span>الحالة</span><b>{statusLabel(l)}</b></div>
                 </div>
                 {l.description && <p className="wb-p" style={{ whiteSpace: "pre-wrap", marginTop: 16 }}>{l.description}</p>}
               </div>
               <div className="wb-panel">
-                <h2 className="wb-h3 wb-panel__title">قبل أن تستثمر</h2>
-                <Checks items={["العائد تقديري وغير مضمون، وقد يختلف العائد الفعلي", "الاستثمار غير قابل للاسترداد قبل نهاية مدته", "اطّلع على مستندات الفرصة ودراسة الجدوى قبل اتخاذ قرارك"]} />
+                <h2 className="wb-h3 wb-panel__title">قبل أن تسجّل اهتمامك</h2>
+                <Checks items={["لا يُدفع أي مال على المنصة، ولا تُباع أو تُتداول عليها حصص", "تسجيل الاهتمام لا يُلزمك ولا يُلزم الوقف بشيء", "يتواصل معك الفريق بتفاصيل الفرصة وما يلزم لأي خطوة تالية وفق الأنظمة", "عُرضت الفرصة بعد مراجعتين مستقلتين، والوقف مرخص له بجمع التبرعات"]} />
               </div>
             </div>
             <aside className="wb-box" id="interest">

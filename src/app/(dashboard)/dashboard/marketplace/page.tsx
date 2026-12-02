@@ -6,7 +6,9 @@ import styles from "../assets/assets.module.css";
 
 const STATUS_AR: Record<string, { label: string; color: string; bg: string }> = {
   pending: { label: "بانتظار الاعتماد", color: "#B45309", bg: "#FFFBEB" },
-  approved: { label: "معتمد للطرح", color: "#1D4ED8", bg: "#EFF6FF" },
+  reviewed: { label: "روجع، بانتظار الاعتماد الثاني", color: "#B45309", bg: "#FFFBEB" },
+  approved: { label: "منشور لتسجيل الاهتمام", color: "#15803D", bg: "#F0FDF4" },
+  withdrawn: { label: "سُحب من النشر", color: "#64748B", bg: "#F1F5F9" },
   trading: { label: "مفتوح لتسجيل الاهتمام", color: "#15803D", bg: "#F0FDF4" },
   rejected: { label: "مرفوض", color: "#DC2626", bg: "#FEF2F2" },
 };
@@ -20,7 +22,7 @@ export default async function MarketplacePage() {
 
   const { data: requests } = await scopeQuery(supabase.from("listing_requests").select("*, assets(name), waqfs(name)"), scope).order("created_at", { ascending: false });
 
-  const trading = (requests || []).filter(r => r.status === "trading");
+  const trading = (requests || []).filter(r => r.status === "approved" || r.status === "trading");
   const totalFunding = trading.reduce((s, r) => s + Number(r.target_funding || 0), 0);
 
   return (
