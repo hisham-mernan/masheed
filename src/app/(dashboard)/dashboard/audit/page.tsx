@@ -6,7 +6,18 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 export default async function AuditPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
+  const { data: profile } = await supabase.from("profiles").select("role, is_platform_admin").eq("id", user?.id).single();
+  // The log holds before-and-after copies of personal data: admin, supervisor and auditor only (G22)
+  if (!profile?.is_platform_admin && !["admin", "supervisor", "auditor"].includes(profile?.role || "")) {
+    return (
+      <div className="fade-in">
+        <div className={styles.header}>
+          <h1 className={styles.title}>سجل الأحداث</h1>
+          <p className={styles.subtitle}>سجل التغييرات متاح للمدير والمشرف والمراجع، لأنه يحفظ نسخاً من البيانات الشخصية قبل التعديل وبعده.</p>
+        </div>
+      </div>
+    );
+  }
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
 
   const { data: rawLogs } = await scopeQuery(
