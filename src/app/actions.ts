@@ -887,35 +887,6 @@ export async function setListingStatus(id: string, status: "pending" | "approved
 // MIGRATION V9 — Experts + Waqf settings + AI assistant
 // ============================================================
 
-// ── دليل الخبراء (مدير المنصة فقط) ──
-export async function addExpert(formData: FormData) {
-  const supabase = await createClient();
-  const { user, profile } = await getProfile(supabase);
-  if (!user || !profile?.is_platform_admin) return { error: "إدارة الخبراء متاحة لمدير المنصة فقط" };
-  const { error } = await supabase.from("experts").insert({
-    name: formData.get("name") as string,
-    specialty: str(formData.get("specialty")),
-    type: (formData.get("type") as string) || "sharia",
-    rating: num(formData.get("rating")) || 5,
-    bio: str(formData.get("bio")),
-    available: true,
-  });
-  if (error) return { error: error.message };
-  revalidatePath("/dashboard/consultancy/experts");
-  return { success: true };
-}
-
-export async function toggleExpertAvailability(id: string, available: boolean | string) {
-  const supabase = await createClient();
-  const { user, profile } = await getProfile(supabase);
-  if (!user || !profile?.is_platform_admin) return { error: "غير مصرح" };
-  const val = available === true || available === "true";
-  const { error } = await supabase.from("experts").update({ available: val }).eq("id", id);
-  if (error) return { error: error.message };
-  revalidatePath("/dashboard/consultancy/experts");
-  return { success: true };
-}
-
 // ── إعدادات الوقف (اسم + إجمالي الأسهم) ──
 // ── مساعد بيانات الوقف: ردود جاهزة بالكلمات المفتاحية، محسوبة من بيانات النظام الفعلية ──
 export async function askAssistant(query: string): Promise<{ reply: string }> {
