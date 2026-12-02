@@ -4,6 +4,11 @@ import Link from "next/link";
 import { RecordChecks, assetChecks } from "@/components/dashboard/RecordChecks";
 import { nowMs } from "@/lib/account";
 import styles from "../assets.module.css";
+import AdminForm from "@/components/platform/AdminForm";
+import { addRevivalPlan, updateRevivalPlan } from "@/lib/revival-actions";
+
+const KIND_AR: Record<string, string> = { lease: "تأجير", develop: "تطوير", substitute: "استبدال بإذن المحكمة", invest: "استثمار", other: "أخرى" };
+const PLAN_STATUS: Record<string, string> = { active: "قائمة", completed: "مكتملة", abandoned: "متروكة" };
 
 const CAT_AR: Record<string, string> = {
   real_estate: "عقاري",
@@ -31,11 +36,20 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
     .single();
   if (!asset) notFound();
 
-  const [txs, tasks, docs] = await Promise.all([
+  const [txs, tasks, docs, plans, decisions] = await Promise.all([
     supabase.from("transactions").select("*").eq("asset_id", id).order("transaction_date", { ascending: false }),
     supabase.from("maintenance_tasks").select("id, title, priority, status, due_date, created_at").eq("asset_id", id).order("created_at", { ascending: false }),
     supabase.from("documents").select("id, title, doc_type, doc_date, created_at").eq("asset_id", id).eq("status", "active").order("created_at", { ascending: false }),
+    supabase.from("asset_revival_plans").select("id, kind, plan, target_date, status, progress_note, progress_on, outcome_note, closed_at, created_at, decisions(title)").eq("asset_id", id).order("created_at", { ascending: false }),
+    supabase.from("decisions").select("id, title").eq("waqf_id", asset.waqf_id).eq("status", "approved").order("created_at", { ascending: false }).limit(50),
   ]);
+  // Idle for R30: a real-estate or agricultural asset held two years with no income in the last two
+  const now = nowMs();
+  const today = new Date(now + 3 * 3600_000).toISOString().slice(0, 10);
+  const twoYearsAgo = new Date(now - 730 * 86_400_000).toISOString().slice(0, 10);
+  const idle = asset.status !== "sold" && ["real_estate", "agricultural"].includes(asset.category) && asset.created_at.slice(0, 10) <= twoYearsAgo
+    && !(txs.data || []).some((x) => x.type === "income" && x.transaction_date && x.transaction_date >= twoYearsAgo);
+  const activePlan = (plans.data || []).find((x) => x.status === "active");
 
   const income = txs.data?.filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount), 0) || 0;
   const expense = txs.data?.filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0) || 0;
@@ -85,6 +99,55 @@ export default async function AssetDetailPage({ params }: { params: Promise<{ id
       </div>
 
       <RecordChecks checks={assetChecks(asset, nowMs())} />
+
+      {(idle || (plans.data || []).length > 0) && (
+        <div className="glass-card" style={{ padding: "1.5rem", marginBottom: "1.5rem", borderTop: `3px solid ${idle && !(activePlan && activePlan.target_date >= today) ? "#DC2626" : "#8561AD"}` }}>
+          <h3 style={{ marginTop: 0 }}>خطة الإحياء (القاعدة R30)</h3>
+          {idle && (
+            <p style={{ color: "var(--text-muted)", marginTop: 0 }}>
+              لا دخل مسجل لهذا الأصل منذ سنتين، فهو أصل معطل. يلزمه خطة إحياء قائمة لم يتجاوز موعدها المستهدف.
+              {activePlan && activePlan.target_date < today && <b style={{ color: "#DC2626" }}> تجاوزت الخطة القائمة موعدها: أقفلها وافتح خطة جديدة بموعد واقعي.</b>}
+            </p>
+          )}
+          {(plans.data || []).map((x) => (
+            <div key={x.id} style={{ borderTop: "1px solid #f0f0f0", padding: "0.75rem 0" }}>
+              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+                <strong>{KIND_AR[x.kind] || x.kind}</strong>
+                <span style={{ fontSize: "0.8rem", color: x.status === "active" ? (x.target_date < today ? "#DC2626" : "#8561AD") : "var(--text-muted)" }}>
+                  {PLAN_STATUS[x.status]} · الموعد المستهدف {x.target_date}{x.status === "active" && x.target_date < today ? " (متجاوز)" : ""}
+                </span>
+                {(x.decisions as unknown as { title: string } | null)?.title && <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>بقرار: {(x.decisions as unknown as { title: string }).title}</span>}
+              </div>
+              <p style={{ margin: "0.35rem 0", whiteSpace: "pre-wrap" }}>{x.plan}</p>
+              {x.progress_note && <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>آخر تقدم ({x.progress_on}): {x.progress_note}</p>}
+              {x.outcome_note && <p style={{ margin: "0.25rem 0", fontSize: "0.85rem" }}>النتيجة: {x.outcome_note}</p>}
+              {canWrite && x.status === "active" && (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1rem", marginTop: "0.5rem" }}>
+                  <details><summary style={{ cursor: "pointer", color: "#8561AD" }}>تسجيل تقدم</summary>
+                    <AdminForm compact action={updateRevivalPlan} hidden={{ id: x.id, step: "progress" }} submit="حفظ" fields={[{ name: "note", label: "ما تم", type: "textarea" }]} />
+                  </details>
+                  <details><summary style={{ cursor: "pointer", color: "#15803D" }}>إقفال الخطة</summary>
+                    <AdminForm compact action={updateRevivalPlan} hidden={{ id: x.id }} submit="إقفال" fields={[
+                      { name: "step", label: "النتيجة", type: "select", options: [["completed", "اكتملت (عاد الأصل للاستخدام)"], ["abandoned", "تُركت (تُفتح خطة بديلة)"]] },
+                      { name: "note", label: "ما الذي تحقق", type: "textarea" },
+                    ]} />
+                  </details>
+                </div>
+              )}
+            </div>
+          ))}
+          {canWrite && !activePlan && asset.status !== "sold" && (
+            <div style={{ maxWidth: 560, marginTop: "0.75rem" }}>
+              <AdminForm action={addRevivalPlan} hidden={{ asset_id: asset.id }} submit="حفظ الخطة" fields={[
+                { name: "kind", label: "طريقة الإحياء", type: "select", options: Object.entries(KIND_AR) },
+                { name: "plan", label: "الخطة: ما سيُفعل، ومن يتولاه، وكيف يُموَّل", type: "textarea" },
+                { name: "target_date", label: "الموعد المستهدف لعودة الأصل للاستخدام", type: "date" },
+                { name: "decision_id", label: "قرار المجلس المعتمد للخطة", type: "select", options: [["", "— دون قرار —"], ...(decisions.data || []).map((d) => [d.id, d.title] as [string, string])] },
+              ]} />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="glass-card" style={{ padding: "1.5rem", marginBottom: "1.5rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>

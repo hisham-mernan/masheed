@@ -32,6 +32,7 @@ export type ComplianceData = {
   meetings: { meeting_date: string; status: string; attended: boolean }[];
   followUps: { decided_at: string | null; due_date: string | null; implemented_on: string | null; reviewed_on: string | null }[];
   declarations: { member_id: string; declared_on: string }[];
+  revivalPlans: { asset_id: string; target_date: string }[];
 };
 export type Deadline = { kind: string; status: string; opened_on: string; due_date: string; filed_on: string | null; source_id: string | null };
 
@@ -263,8 +264,17 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
     },
     R30: () => {
       const old = liveAssets.filter((a) => ["real_estate", "agricultural"].includes(a.category) && d(a.created_at) <= t - 730 * DAY);
-      const earning = old.filter((a) => data.transactions.some((x) => x.asset_id === a.id && x.type === "income" && x.transaction_date && d(x.transaction_date) >= t - 730 * DAY));
-      return share(earning.length, old.length, "أصل عمره سنتان فأكثر له دخل خلال السنتين.", "لا أصول عقارية أو زراعية عمرها سنتان.");
+      const earns = (id: string) => data.transactions.some((x) => x.asset_id === id && x.type === "income" && x.transaction_date && d(x.transaction_date) >= t - 730 * DAY);
+      const idle = old.filter((a) => !earns(a.id));
+      // An idle asset is covered by an active revival plan whose target date hasn't passed
+      const planned = idle.filter((a) => data.revivalPlans.some((p) => p.asset_id === a.id && d(p.target_date) >= t));
+      const lapsed = idle.filter((a) => !planned.includes(a) && data.revivalPlans.some((p) => p.asset_id === a.id)).length;
+      const r = share(old.length - idle.length + planned.length, old.length, "", "لا أصول عقارية أو زراعية عمرها سنتان.");
+      if (r.status === "na") return r;
+      const parts = [`${old.length - idle.length} من ${old.length} أصل عمره سنتان له دخل خلال السنتين`];
+      if (planned.length) parts.push(`${planned.length} معطل له خطة إحياء قائمة`);
+      if (idle.length - planned.length) parts.push(`${idle.length - planned.length} معطل دون خطة سارية${lapsed ? ` (${lapsed} تجاوزت خطته موعدها)` : ""}`);
+      return { ...r, note: parts.join("، ") + "." };
     },
     G03: () => share(data.assets.filter((a) => a.asset_class).length, data.assets.length, "أصل مصنف.", "لا أصول مسجلة."),
     G05: () => share(liveAssets.filter((a) => a.valuation_date && d(a.valuation_date) >= t - 365 * DAY).length, liveAssets.length, "أصل قُيّم خلال 12 شهراً.", "لا أصول مسجلة."),
