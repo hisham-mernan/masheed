@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
 import WaqfProfileForm, { type WaqfProfile } from "@/components/dashboard/WaqfProfileForm";
+import { assetsTotal, computedTier, effectiveTier } from "@/lib/compliance/tier";
 import AdminForm from "@/components/platform/AdminForm";
 import StatusButtons from "@/components/dashboard/StatusButtons";
 import { PageHead, Pill, s } from "@/components/platform/ui";
@@ -35,14 +36,27 @@ export default async function SettingsPage() {
   const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;
   const canEdit = profile?.role === "admin" || !!profile?.is_platform_admin;
 
-  const [{ data: waqf }, { data: nazirs }, { data: accounts }, { data: related }] = waqfId
+  const [{ data: waqf }, { data: nazirs }, { data: accounts }, { data: related }, { data: assetValues }] = waqfId
     ? await Promise.all([
         supabase.from("waqfs").select("name, total_shares, type, size_tier, registration_number, gaw_registered_at, gaw_certificate_expires, deed_number, deed_date, deed_court, purposes, description").eq("id", waqfId).single(),
         supabase.from("waqf_nazirs").select("*").eq("waqf_id", waqfId).order("status").order("created_at"),
         supabase.from("waqf_bank_accounts").select("*").eq("waqf_id", waqfId).order("status").order("created_at"),
         supabase.from("waqf_related_parties").select("id, full_name, id_number, relation, waqf_nazirs(full_name)").eq("waqf_id", waqfId).eq("status", "active").order("created_at"),
+        supabase.from("assets").select("valuation, status").eq("waqf_id", waqfId),
       ])
-    : [{ data: null }, { data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }];
+  // The size tier is computed from asset values; the rules use the higher of that and the waqf's own pick
+  const assetSum = assetsTotal(assetValues || []);
+  const tierComputed = computedTier(assetSum);
+  const tierUsed = waqf ? effectiveTier(waqf.size_tier, tierComputed) : null;
+  const tierNote = (
+    <p className={s.hint} style={{ margin: "0.5rem 0 1rem" }}>
+      الفئة المطبقة في الامتثال: <b>{TIER_AR[tierUsed || ""] || "غير محددة (تُطبق قواعد الأوقاف الكبيرة والمتوسطة)"}</b>.{" "}
+      {tierComputed
+        ? <>محسوبة من قيمة الأصول المسجلة ({Math.round(assetSum).toLocaleString("en-US")} ر.س): {TIER_AR[tierComputed]}. يمكن اختيار «انتفاع مباشر» أو فئة أعلى فقط.</>
+        : <>لا توجد قيم أصول مسجلة لحسابها، فتُطبق الفئة المختارة.</>}
+    </p>
+  );
 
   // Which profile-based GAW rules have the data they need (not a compliance verdict)
   const today = new Date(nowMs() + 3 * 3600_000).toISOString().slice(0, 10);
@@ -95,11 +109,12 @@ export default async function SettingsPage() {
           <section className={s.panel}>
             <h2>بيانات الوقف</h2>
             <p>{canEdit ? "يعدّلها مدير الوقف. كل تعديل يُسجَّل في سجل الأحداث." : "التعديل متاح لمدير الوقف فقط."}</p>
+            {tierNote}
             {canEdit ? <WaqfProfileForm waqf={waqf as WaqfProfile} /> : (
               <div className={s.summary}>
                 <div><span>الاسم</span><b>{waqf.name}</b></div>
                 <div><span>النوع</span><b>{TYPE_AR[waqf.type || ""] || "—"}</b></div>
-                <div><span>فئة الحجم</span><b>{TIER_AR[waqf.size_tier || ""] || "غير محددة"}</b></div>
+                <div><span>فئة الحجم المختارة</span><b>{TIER_AR[waqf.size_tier || ""] || "غير محددة"}</b></div>
                 <div><span>رقم التسجيل</span><b className={s.num}>{waqf.registration_number || "—"}</b></div>
                 <div><span>تاريخ التسجيل</span><b>{fmtDate(waqf.gaw_registered_at)}</b></div>
                 <div><span>انتهاء الشهادة</span><b>{fmtDate(waqf.gaw_certificate_expires)}</b></div>

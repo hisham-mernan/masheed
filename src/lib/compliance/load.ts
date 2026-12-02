@@ -1,5 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { evaluate, type ComplianceData, type Deadline, type Evidence } from "./evaluate";
+import { assetsTotal, computedTier, effectiveTier } from "./tier";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
@@ -11,7 +12,7 @@ export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
     db.from("waqfs").select("size_tier, type, deed_date, gaw_registered_at, gaw_certificate_expires, total_shares, fiscal_year_end_month, distribution_months, board_meetings_per_year").eq("id", waqfId).single(),
     db.from("waqf_nazirs").select("national_id, saudi_resident, appointment_ref, appointment_court").eq("waqf_id", waqfId).eq("status", "active"),
     db.from("waqf_bank_accounts").select("purpose").eq("waqf_id", waqfId).eq("status", "active"),
-    db.from("assets").select("id, status, category, created_at, deed_number, gaw_asset_ref, valuation_date, asset_class, encumbrance, encumbrance_court_ref").eq("waqf_id", waqfId),
+    db.from("assets").select("id, status, valuation, category, created_at, deed_number, gaw_asset_ref, valuation_date, asset_class, encumbrance, encumbrance_court_ref").eq("waqf_id", waqfId),
     db.from("beneficiaries").select("id, national_id, nationality, birth_date, address, iban, verified_at, beneficiary_class, shares_owned").eq("waqf_id", waqfId).eq("status", "active").gt("shares_owned", 0),
     // Three years covers the distribution deadline (R08) and the 2-year dormancy test (R30)
     db.from("transactions").select("type, is_yield, amount, transaction_date, bank_account_id, asset_id").eq("waqf_id", waqfId).gte("transaction_date", since(3 * 366)).limit(5000),
@@ -38,7 +39,8 @@ export async function loadCompliance(db: Db, waqfId: string, nowMs: number) {
   if (!waqf.data) return null;
 
   const data: ComplianceData = {
-    waqf: waqf.data,
+    // The tier the rules use: computed from asset values unless the waqf picked direct use or a higher one
+    waqf: { ...waqf.data, size_tier: effectiveTier(waqf.data.size_tier, computedTier(assetsTotal(assets.data || []))) },
     nazirs: nazirs.data || [],
     accounts: accounts.data || [],
     assets: assets.data || [],

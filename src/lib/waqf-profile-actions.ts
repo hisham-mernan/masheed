@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getAccountContext } from "@/lib/account";
 import type { FormState } from "@/lib/platform-actions";
+import { assetsTotal, computedTier, isBelowComputed } from "@/lib/compliance/tier";
 
 const toLatin = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 const text = (fd: FormData, k: string, max = 4000) => String(fd.get(k) ?? "").trim().slice(0, max);
@@ -44,6 +45,12 @@ export async function saveWaqfProfile(_: FormState, fd: FormData): Promise<FormS
   if (tier && !["large", "medium", "small", "direct_use"].includes(tier)) errors.size_tier = "اختر فئة الحجم";
   const registered = date(fd, "gaw_registered_at"), expires = date(fd, "gaw_certificate_expires"), deedDate = date(fd, "deed_date");
   if (registered && expires && expires < registered) errors.gaw_certificate_expires = "قبل تاريخ التسجيل";
+  if (tier && !errors.size_tier) {
+    const { data: assets } = await ctx.supabase.from("assets").select("valuation, status").eq("waqf_id", ctx.waqfId);
+    if (isBelowComputed(tier, computedTier(assetsTotal(assets || [])))) {
+      errors.size_tier = "أقل من الفئة المحسوبة من قيمة الأصول. اختر الفئة نفسها أو أعلى، أو «غير محددة».";
+    }
+  }
   if (Object.keys(errors).length) return { status: "error", errors, message: "راجع الحقول المظللة." };
 
   const { error } = await ctx.supabase.from("waqfs").update({
