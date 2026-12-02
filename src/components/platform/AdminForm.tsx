@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import type { FormState } from "@/lib/platform-actions";
 import { s } from "./ui";
 
-type Field = { name: string; label: string; type?: "text" | "number" | "textarea" | "select" | "date"; options?: [string, string][]; optional?: boolean; placeholder?: string };
+type Field = { name: string; label: string; type?: "text" | "number" | "textarea" | "select" | "date"; options?: [string, string][]; optional?: boolean; placeholder?: string; defaultValue?: string };
 
 const initial: FormState = { status: "idle" };
 
@@ -25,9 +25,9 @@ export default function AdminForm({ action, fields, hidden = {}, submit, compact
         return (
           <div className={s.field} key={f.name}>
             <label htmlFor={id}>{f.label}{f.optional && <small>(اختياري)</small>}</label>
-            {f.type === "textarea" ? <textarea id={id} name={f.name} className={s.input} placeholder={f.placeholder} style={compact ? { minHeight: 60 } : undefined} />
-              : f.type === "select" ? <select id={id} name={f.name} className={s.input}>{f.options?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-              : <input id={id} name={f.name} className={s.input} placeholder={f.placeholder} type={f.type === "date" ? "date" : "text"} inputMode={f.type === "number" ? "decimal" : undefined} />}
+            {f.type === "textarea" ? <textarea id={id} name={f.name} className={s.input} placeholder={f.placeholder} defaultValue={f.defaultValue} style={compact ? { minHeight: 60 } : undefined} />
+              : f.type === "select" ? <select id={id} name={f.name} className={s.input} defaultValue={f.defaultValue}>{f.options?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+              : <input id={id} name={f.name} className={s.input} placeholder={f.placeholder} defaultValue={f.defaultValue} type={f.type === "date" ? "date" : "text"} inputMode={f.type === "number" ? "decimal" : undefined} />}
           </div>
         );
       })}

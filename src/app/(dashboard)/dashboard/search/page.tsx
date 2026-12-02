@@ -10,7 +10,7 @@ const typeMap: Record<string, string> = { income: "إيراد", expense: "مصر
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;
-  const query = (q || "").trim();
+  const query = (q || "").trim().slice(0, 100);
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
@@ -18,12 +18,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   let assets: any[] = [], bens: any[] = [], txs: any[] = [], docs: any[] = [];
   if (query) {
-    const like = `%${query}%`;
+    // ilike wildcards in the text are matched literally
+    const like = `%${query.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+    // Inside .or() the value is quoted, so commas, brackets and dots in the search can't change the filter
+    const quoted = `"${like.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
     const [a, b, t, d] = await Promise.all([
       scopeQuery(supabase.from("assets").select("id, name, category, valuation, location"), scope).ilike("name", like).limit(10),
-      scopeQuery(supabase.from("beneficiaries").select("id, name, national_id, status"), scope).or(`name.ilike.${like},national_id.ilike.${like}`).limit(10),
+      scopeQuery(supabase.from("beneficiaries").select("id, name, national_id, status"), scope).or(`name.ilike.${quoted},national_id.ilike.${quoted}`).limit(10),
       scopeQuery(supabase.from("transactions").select("id, description, amount, type, transaction_date"), scope).ilike("description", like).limit(10),
-      scopeQuery(supabase.from("documents").select("id, title, doc_type, reference_no"), scope).or(`title.ilike.${like},reference_no.ilike.${like}`).limit(10),
+      scopeQuery(supabase.from("documents").select("id, title, doc_type, reference_no"), scope).or(`title.ilike.${quoted},reference_no.ilike.${quoted}`).limit(10),
     ]);
     assets = a.data || []; bens = b.data || []; txs = t.data || []; docs = d.data || [];
   }

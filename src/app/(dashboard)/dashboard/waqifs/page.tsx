@@ -2,6 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import ModuleForm from "@/components/dashboard/ModuleForm";
 import { addWaqif } from "@/app/actions";
+import AdminForm from "@/components/platform/AdminForm";
+import { updateWaqif } from "@/lib/waqif-actions";
 import styles from "../assets/assets.module.css";
 
 export default async function WaqifsPage() {
@@ -54,7 +56,7 @@ export default async function WaqifsPage() {
               <div>
                 <strong style={{ fontSize: "1rem" }}>{w.name}</strong>
                 <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  {w.founder_type === "organization" ? "منظمة" : "فرد"} · {w.status === "deceased" ? "متوفى" : "نشط"}
+                  {w.founder_type === "organization" ? "منظمة" : "فرد"} · {w.status === "deceased" ? (w.founder_type === "organization" ? "منحلة" : "متوفى") : (w.founder_type === "organization" ? "قائمة" : "على قيد الحياة")}
                 </div>
               </div>
             </div>
@@ -69,6 +71,19 @@ export default async function WaqifsPage() {
               <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: "0.75rem", lineHeight: 1.7, borderTop: "1px dashed var(--color-border, #E4E7EF)", paddingTop: "0.75rem" }}>
                 {w.biography}
               </p>
+            )}
+            {canWrite && (
+              <details style={{ marginTop: "0.75rem" }}>
+                <summary style={{ cursor: "pointer", color: "#8561AD", fontWeight: 700, fontSize: "0.85rem" }}>تعديل البيانات</summary>
+                <AdminForm compact action={updateWaqif} hidden={{ id: w.id }} submit="حفظ" fields={[
+                  { name: "status", label: "الحالة", type: "select", options: [["active", "على قيد الحياة / قائمة"], ["deceased", "متوفى / منحلة"]], defaultValue: w.status === "deceased" ? "deceased" : "active" },
+                  { name: "nationality", label: "الجنسية", optional: true, defaultValue: w.nationality || "" },
+                  { name: "national_id", label: "رقم الهوية / السجل", optional: true, defaultValue: w.national_id || "" },
+                  { name: "birth_date", label: "تاريخ الميلاد / التأسيس", type: "date", optional: true, defaultValue: w.birth_date || "" },
+                  { name: "relationship", label: "صلته بالوقف", optional: true, defaultValue: w.relationship || "" },
+                  { name: "biography", label: "السيرة", type: "textarea", optional: true, defaultValue: w.biography || "" },
+                ]} />
+              </details>
             )}
           </div>
         )) : (

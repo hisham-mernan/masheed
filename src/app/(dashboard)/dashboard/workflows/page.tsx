@@ -15,9 +15,13 @@ export default async function WorkflowsPage() {
     supabase.from("approval_requests").select("*, creator:profiles!approval_requests_created_by_fkey(full_name), approver:profiles!approval_requests_decided_by_fkey(full_name)"), scope
   ).order("created_at", { ascending: false }).limit(20);
 
-  const pending = (requests || []).filter(r => r.status === "pending");
-  const approved = (requests || []).filter(r => r.status === "approved");
-  const executed = (requests || []).filter(r => r.status === "executed");
+  // Stage counts are true totals (the table below shows the latest 20)
+  const countOf = (statuses: string[]) => scopeQuery(supabase.from("approval_requests").select("id", { count: "exact", head: true }), scope).in("status", statuses);
+  const [{ count: total }, { count: decided }, { count: executedCount }] = await Promise.all([
+    scopeQuery(supabase.from("approval_requests").select("id", { count: "exact", head: true }), scope),
+    countOf(["approved", "executed"]),
+    countOf(["executed"]),
+  ]);
 
   const Stage = ({ label, count, color, active }: { label: string; count: number; color: string; active?: boolean }) => (
     <div style={{ flex: 1, textAlign: "center", padding: "1rem", borderRadius: "10px", background: active ? "#F0E7FF" : "#F8FAFC", border: `1.5px solid ${active ? "#8561AD" : "#E2E8F0"}` }}>
@@ -41,11 +45,11 @@ export default async function WorkflowsPage() {
       <div className="glass-card" style={{ padding: "1.5rem", marginTop: "1.5rem" }}>
         <h3 style={{ fontSize: "1rem", fontWeight: 700, color: "#8561AD", marginBottom: "1rem" }}>⚙️ التدفق النشط: اعتماد العمليات المالية (توزيع ريع / تسوية محافظ)</h3>
         <div style={{ display: "flex", gap: "0.75rem", alignItems: "stretch" }}>
-          <Stage label="المرحلة 1: إنشاء الطلب (Maker)" count={requests?.length ?? 0} color="#3B82F6" active />
+          <Stage label="المرحلة 1: إنشاء الطلب (Maker)" count={total ?? 0} color="#3B82F6" active />
           <div style={{ alignSelf: "center", color: "#94A3B8", fontSize: "1.3rem" }}>←</div>
-          <Stage label="المرحلة 2: الاعتماد (Checker ≠ Maker)" count={approved.length + executed.length} color="#F59E0B" active />
+          <Stage label="المرحلة 2: الاعتماد (Checker ≠ Maker)" count={decided ?? 0} color="#F59E0B" active />
           <div style={{ alignSelf: "center", color: "#94A3B8", fontSize: "1.3rem" }}>←</div>
-          <Stage label="المرحلة 3: التنفيذ والتوثيق" count={executed.length} color="#10B981" active />
+          <Stage label="المرحلة 3: التنفيذ والتوثيق" count={executedCount ?? 0} color="#10B981" active />
         </div>
         <p style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "1rem" }}>
           🔒 قواعد مفروضة على مستوى قاعدة البيانات: لا يمكن لمنشئ الطلب اعتماده بنفسه، ولا يمكن تنفيذ طلب قبل اعتماده، وكل خطوة موثقة باسم المستخدم والوقت.
