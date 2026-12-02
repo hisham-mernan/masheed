@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getAccountContext } from "@/lib/account";
 import type { FormState } from "@/lib/platform-actions";
+import { notifyRequestAnswered, sendBeneficiaryInvite } from "@/lib/notify";
 
 const text = (fd: FormData, k: string, max = 4000) => String(fd.get(k) ?? "").trim().slice(0, max);
 const date = (fd: FormData, k: string) => (/^\d{4}-\d{2}-\d{2}$/.test(text(fd, k, 10)) ? text(fd, k, 10) : null);
@@ -36,7 +37,8 @@ const done = (message: string): FormState => {
 export async function inviteBeneficiary(_: FormState, fd: FormData): Promise<FormState> {
   const ctx = await staff();
   if ("error" in ctx) return { status: "error", message: ctx.error };
-  const { data: code, error } = await ctx.supabase.rpc("create_beneficiary_invite", { p_beneficiary: text(fd, "beneficiary_id", 40), p_email: text(fd, "email", 254) });
+  const email = text(fd, "email", 254);
+  const { data: code, error } = await ctx.supabase.rpc("create_beneficiary_invite", { p_beneficiary: text(fd, "beneficiary_id", 40), p_email: email });
   if (error || !code) {
     const m = error?.message || "";
     return { status: "error", message: m.includes("already_linked") ? "لهذا المستفيد دخول قائم" : m.includes("email_invalid") ? "البريد الإلكتروني غير صحيح" : m.includes("beneficiary_inactive") ? "المستفيد غير نشط" : "تعذّر إنشاء الدعوة" };
@@ -44,8 +46,16 @@ export async function inviteBeneficiary(_: FormState, fd: FormData): Promise<For
   const h = await headers();
   const host = h.get("x-forwarded-host") || h.get("host") || "system.masheedwaqf.com";
   const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
+  const link = `${proto}://${host}/portal/join?code=${code}`;
+  const { data: waqf } = await ctx.supabase.from("waqfs").select("name").eq("id", ctx.waqfId).single();
+  const sent = await sendBeneficiaryInvite(email, link, waqf?.name || "الوقف");
   revalidatePath(PAGE);
-  return { status: "ok", message: `أرسل هذا الرابط للمستفيد (صالح 7 أيام ولبريده فقط): ${proto}://${host}/portal/join?code=${code}` };
+  return {
+    status: "ok",
+    message: sent === "sent"
+      ? `أُرسلت الدعوة إلى بريد المستفيد. الرابط نفسه إن احتجته (صالح 7 أيام ولبريده فقط): ${link}`
+      : `أرسل هذا الرابط للمستفيد (صالح 7 أيام ولبريده فقط): ${link}${sent === "failed" ? " — تعذّر إرسال البريد تلقائياً." : ""}`,
+  };
 }
 
 export async function unlinkBeneficiary(id: string) {
@@ -68,6 +78,7 @@ export async function answerRequest(_: FormState, fd: FormData): Promise<FormSta
   const { data, error } = await ctx.supabase.from("beneficiary_requests").update({ status, response })
     .eq("id", text(fd, "id", 40)).eq("waqf_id", ctx.waqfId).eq("status", "open").select("id");
   if (error || !data?.length) return { status: "error", message: "تعذّر حفظ الرد، أو سبق الرد على الطلب" };
+  await notifyRequestAnswered(data[0].id);
   return done("أُرسل الرد للمستفيد");
 }
 
@@ -76,6 +87,7 @@ export async function applyDataUpdate(id: string) {
   if ("error" in ctx) return { error: ctx.error };
   const { error } = await ctx.supabase.rpc("apply_beneficiary_update", { p_request: id });
   if (error) return { error: error.message.includes("not_allowed") ? "التطبيق لمدير الوقف" : "تعذّر التطبيق" };
+  await notifyRequestAnswered(id);
   revalidatePath(PAGE);
   revalidatePath("/dashboard/beneficiary");
   return { success: true };
