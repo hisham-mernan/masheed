@@ -79,6 +79,7 @@ export default async function ReportsHubPage({ searchParams }: { searchParams: P
           <h1>مركز التقارير</h1>
           <p>تقارير رسمية مصممة بهوية مَشيد — جاهزة للطباعة والحفظ PDF باسم الوقف واسم مُصدر التقرير.</p>
         </div>
+        <Link href="/dashboard/reports/filings" className="btn-outline" style={{ textDecoration: "none", whiteSpace: "nowrap" }}>سجل اعتماد التقارير وإيداعها</Link>
       </div>
 
       <div className={styles.scopeBar}>

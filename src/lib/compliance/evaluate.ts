@@ -11,6 +11,8 @@ export type ComplianceData = {
   holidays?: string[];          // official holidays (YYYY-MM-DD), skipped when counting working days
   // Completed distributions with what was paid to each purpose (migration 38 keeps the purpose at payout time)
   payoutSplits?: { date: string; total: number; byPurpose: Record<string, number> }[];
+  // The report filing register (migration 40): approved statements and budgets, the auditor and the GAW filing
+  filings?: Filing[];
   waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; total_shares: number | null; fiscal_year_end_month: number | null; distribution_months: number | null; board_meetings_per_year?: number | null };
   purposes: { name: string; share_pct: number | null }[];
   conditions: { id: string; clause_no: number }[];
@@ -37,6 +39,7 @@ export type ComplianceData = {
   declarations: { member_id: string; declared_on: string }[];
   revivalPlans: { asset_id: string; target_date: string }[];
 };
+export type Filing = { kind: string; fiscal_year: number; approved_on: string; approved_by: string; auditor_license: string | null; filed_on: string | null; gaw_reference: string | null };
 export type Deadline = { kind: string; status: string; opened_on: string; due_date: string; filed_on: string | null; source_id: string | null };
 
 const DAY = 86_400_000;
@@ -101,6 +104,11 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
   const isLate = (x: Deadline) => (x.status === "filed" ? !!x.filed_on && d(x.filed_on) > d(x.due_date) : x.status === "open" && d(x.due_date) < t);
   const recent = (kind: string, days: number) => data.deadlines.filter((x) => x.kind === kind && x.status !== "cancelled" && (x.status === "open" || d(x.opened_on) >= t - days * DAY));
 
+  // The latest register record of a kind whose date (picked by `on`) falls in the last 15 months
+  const filed = (kind: string, on: (x: Filing) => string | null) =>
+    (data.filings || []).filter((x) => x.kind === kind && on(x) && d(on(x)!) >= t - 15 * 30.5 * DAY && d(on(x)!) <= t)
+      .sort((a, b) => b.fiscal_year - a.fiscal_year)[0];
+
   // Evidence rules the system can also judge from its own records; returns null to fall back to evidence
   const checked: Record<string, () => Omit<Result, "rule" | "evidence"> | null> = {
     G06: () => {
@@ -144,6 +152,23 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
       const declared = data.board.filter((m) => data.declarations.some((x) => x.member_id === m.id && d(x.declared_on) >= t - 15 * 30.5 * DAY)).length;
       const r = share(declared, data.board.length, "", "");
       return { ...r, note: `${declared} من ${data.board.length} عضو قدّم إقرار تعارض المصالح خلال 15 شهراً. السياسة نفسها تُسجَّل دليلاً.` };
+    },
+    // The report filing register: a record from the last 15 months meets the rule; otherwise evidence decides
+    R18: () => {
+      const f = filed("budget", (x) => x.approved_on);
+      return f ? { status: "met", value: 1, note: `اعتُمدت ميزانية سنة ${f.fiscal_year} بتاريخ ${f.approved_on} (${f.approved_by}).` } : null;
+    },
+    R19: () => {
+      const f = filed("financial_statements", (x) => (x.auditor_license ? x.approved_on : null));
+      return f ? { status: "met", value: 1, note: `قوائم سنة ${f.fiscal_year} مدققة من مراجع مرخص (ترخيص ${f.auditor_license}).` } : null;
+    },
+    R20: () => {
+      const f = filed("financial_statements", (x) => x.approved_on);
+      return f ? { status: "met", value: 1, note: `اعتُمدت قوائم سنة ${f.fiscal_year} بتاريخ ${f.approved_on} (${f.approved_by}).` } : null;
+    },
+    R21: () => {
+      const f = filed("financial_statements", (x) => x.filed_on);
+      return f ? { status: "met", value: 1, note: `أُودعت قوائم سنة ${f.fiscal_year} لدى الهيئة بتاريخ ${f.filed_on}، المرجع ${f.gaw_reference}.` } : null;
     },
     R12: () => {
       // Requests in the last 12 months (and any still open), against the waqf's adopted reply period

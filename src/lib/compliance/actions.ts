@@ -56,3 +56,78 @@ export async function withdrawEvidence(id: string) {
   revalidatePath("/dashboard");
   return { success: true };
 }
+
+// ---- Report filing register (migration 40): approved statements and budgets, the auditor and the GAW filing ----
+const FILING_ERRORS: Record<string, string> = {
+  document_other_waqf: "المستند لا يخص هذا الوقف",
+  meeting_other_waqf: "الاجتماع لا يخص هذا الوقف",
+  report_date_future: "التاريخ في المستقبل",
+  report_filed: "التقرير أُودع لدى الهيئة ولا يُعدّل؛ يسحبه المدير ويُسجَّل من جديد",
+  report_withdrawn: "السجل مسحوب",
+  report_withdraw_admin: "السحب لمدير الوقف فقط",
+  report_approval_locked: "بيانات الاعتماد لا تُعدّل بعد تسجيلها",
+  report_filings_one_active: "هذا التقرير لهذه السنة مسجل؛ اسحب السجل القائم أولاً",
+  duplicate: "هذا التقرير لهذه السنة مسجل؛ اسحب السجل القائم أولاً",
+  check: "تحقق من البيانات: الإيداع يحتاج تاريخه ومرجعه معاً، والمراجع يحتاج اسمه وترخيصه معاً، ولا يسبق الإيداع الاعتماد",
+};
+const filingError = (msg: string, fallback: string) => Object.entries(FILING_ERRORS).find(([k]) => msg.includes(k))?.[1] || fallback;
+
+function revalidateFilings() {
+  revalidatePath("/dashboard/reports/filings");
+  revalidatePath("/dashboard/compliance/rules");
+  revalidatePath("/dashboard");
+}
+
+export async function addReportFiling(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await waqfContext();
+  if (!ctx) return { status: "error", message: "اختر وقفاً محدداً أولاً" };
+  if (!ctx.isPlatformAdmin && !["admin", "supervisor"].includes(ctx.profile?.role || "")) return { status: "error", message: "تسجيل التقارير للمدير والمشرف" };
+  const kind = text(fd, "kind", 30);
+  if (!["financial_statements", "budget"].includes(kind)) return { status: "error", message: "اختر نوع التقرير" };
+  const year = Number(text(fd, "fiscal_year", 4));
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return { status: "error", message: "اكتب السنة المالية، مثل 2025" };
+  const documentId = text(fd, "document_id", 40);
+  if (!documentId) return { status: "error", message: "أرفق التقرير المعتمد من أرشيف المستندات" };
+  const approvedOn = date(fd, "approved_on");
+  if (!approvedOn) return { status: "error", message: "حدد تاريخ الاعتماد" };
+  const approvedBy = text(fd, "approved_by", 200);
+  if (approvedBy.length < 2) return { status: "error", message: "اكتب جهة الاعتماد، مثل مجلس النظارة" };
+  const { error } = await ctx.supabase.from("report_filings").insert({
+    waqf_id: ctx.waqfId, kind, fiscal_year: year, document_id: documentId, approved_on: approvedOn, approved_by: approvedBy,
+    meeting_id: text(fd, "meeting_id", 40) || null,
+  });
+  if (error) return { status: "error", message: filingError(error.message + " " + (error.code === "23505" ? "duplicate" : ""), "تعذّر تسجيل التقرير") };
+  revalidateFilings();
+  return { status: "ok", message: "سُجّل اعتماد التقرير" };
+}
+
+// Adds the auditor and/or the GAW filing to approved statements; each pair is given together or left out
+export async function updateReportFiling(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await waqfContext();
+  if (!ctx) return { status: "error", message: "اختر وقفاً محدداً أولاً" };
+  const id = text(fd, "id", 40);
+  const auditor = text(fd, "auditor_name", 200), license = text(fd, "auditor_license", 40);
+  const filedOn = date(fd, "filed_on"), ref = text(fd, "gaw_reference", 80);
+  if (!!auditor !== !!license) return { status: "error", message: "اكتب اسم المراجع ورقم ترخيصه معاً" };
+  if (!!filedOn !== !!ref) return { status: "error", message: "اكتب تاريخ الإيداع ومرجعه في بوابة الهيئة معاً" };
+  if (!auditor && !filedOn) return { status: "error", message: "لا شيء لحفظه" };
+  const patch: Record<string, string> = {};
+  if (auditor) Object.assign(patch, { auditor_name: auditor, auditor_license: license });
+  if (filedOn) Object.assign(patch, { filed_on: filedOn, gaw_reference: ref });
+  const { data, error } = await ctx.supabase.from("report_filings").update(patch)
+    .eq("id", id).eq("waqf_id", ctx.waqfId).eq("kind", "financial_statements").eq("status", "active").select("id");
+  if (error) return { status: "error", message: filingError(error.message, "تعذّر الحفظ") };
+  if (!data?.length) return { status: "error", message: "التحديث للمدير والمشرف" };
+  revalidateFilings();
+  return { status: "ok", message: filedOn ? "سُجّل الإيداع لدى الهيئة" : "سُجّل المراجع" };
+}
+
+export async function withdrawReportFiling(id: string) {
+  const ctx = await waqfContext();
+  if (!ctx) return { error: "اختر وقفاً محدداً أولاً" };
+  const { data, error } = await ctx.supabase.from("report_filings").update({ status: "withdrawn", withdrawn_reason: "سحبه المدير" })
+    .eq("id", id).eq("waqf_id", ctx.waqfId).eq("status", "active").select("id");
+  if (error || !data?.length) return { error: error ? filingError(error.message, "تعذّر السحب") : "السحب لمدير الوقف فقط" };
+  revalidateFilings();
+  return { success: true };
+}
