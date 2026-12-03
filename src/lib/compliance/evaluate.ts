@@ -9,6 +9,8 @@ export type Result = { rule: Rule; status: Status; value: number; note: string; 
 
 export type ComplianceData = {
   holidays?: string[];          // official holidays (YYYY-MM-DD), skipped when counting working days
+  // Completed distributions with what was paid to each purpose (migration 38 keeps the purpose at payout time)
+  payoutSplits?: { date: string; total: number; byPurpose: Record<string, number> }[];
   waqf: { size_tier: string | null; type: string | null; deed_date: string | null; gaw_registered_at: string | null; gaw_certificate_expires: string | null; total_shares: number | null; fiscal_year_end_month: number | null; distribution_months: number | null; board_meetings_per_year?: number | null };
   purposes: { name: string; share_pct: number | null }[];
   conditions: { id: string; clause_no: number }[];
@@ -205,7 +207,8 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
       return ok ? { status: "met", value: 1, note: `وُزّع ريع السنة المالية ${fy.label} قبل ${due}.` } : { status: "failed", value: 0, note: `لا توزيع منفذ لريع السنة المالية ${fy.label} حتى ${due}.` };
     },
     R06: () => {
-      // Structural check: beneficiaries' shares per purpose match the deed's shares (payouts follow shares)
+      // Two checks: beneficiaries' shares per purpose match the deed's shares, and each distribution
+      // of the last 12 months paid each purpose its deed share of the amount distributed
       const purposes = data.purposes;
       if (!purposes.length) return { status: "missing", value: 0, note: "سجّل مصارف الوقف وحصصها من الصك في صفحة الصك والشروط." };
       const names = new Set(purposes.map((p) => p.name.trim().toLowerCase()));
@@ -216,11 +219,25 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
         const held = data.beneficiaries.filter((b) => b.beneficiary_class?.trim().toLowerCase() === p.name.trim().toLowerCase()).reduce((s, b) => s + Number(b.shares_owned || 0), 0);
         return total > 0 && Math.abs((held / total) * 100 - Number(p.share_pct)) <= 0.5;
       }).length;
-      const items = withShare.length + (unclassified ? 1 : 0);
+      // Each distribution: per-purpose share of the amount within 0.5 points of the deed, nothing paid outside the purposes
+      const key = (s: string) => s.trim().toLowerCase();
+      const recent = (data.payoutSplits || []).filter((x) => x.total > 0 && d(x.date) > t - 365 * DAY && d(x.date) <= t);
+      const distOk = recent.filter((x) => {
+        const paid: Record<string, number> = {};
+        for (const [k, v] of Object.entries(x.byPurpose)) paid[key(k)] = (paid[key(k)] || 0) + v;
+        const outside = Object.entries(paid).filter(([k]) => !names.has(k)).reduce((s, [, v]) => s + v, 0);
+        if ((outside / x.total) * 100 > 0.5) return false;
+        return withShare.every((p) => Math.abs(((paid[key(p.name)] || 0) / x.total) * 100 - Number(p.share_pct)) <= 0.5);
+      });
+      const badDates = recent.filter((x) => !distOk.includes(x)).map((x) => x.date).sort().reverse();
+      const items = withShare.length + (unclassified ? 1 : 0) + recent.length;
       if (!items) return { status: "met", value: 1, note: "لا حصص محددة في الصك، وكل المستفيدين مصنفون على مصارفه." };
       // Unclassified beneficiaries count as one more failing item
-      const r = share(matching, items, "", "");
-      const note = `${matching} من ${withShare.length} مصارف تطابق أسهم مستفيديها حصتها في الصك.${unclassified ? ` ${unclassified} مستفيد غير مصنف على مصرف.` : ""}`;
+      const r = share(matching + distOk.length, items, "", "");
+      const distNote = recent.length
+        ? ` ${distOk.length} من ${recent.length} توزيعات خلال 12 شهراً صُرفت وفق حصص الصك${badDates.length ? `؛ راجع توزيع ${badDates[0]}` : ""}.`
+        : "";
+      const note = `${matching} من ${withShare.length} مصارف تطابق أسهم مستفيديها حصتها في الصك.${unclassified ? ` ${unclassified} مستفيد غير مصنف على مصرف.` : ""}${distNote}`;
       return { ...r, note };
     },
     R09: () => {
