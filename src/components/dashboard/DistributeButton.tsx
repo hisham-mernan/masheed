@@ -21,7 +21,7 @@ export default function DistributeButton({
     }
 
     const input = prompt(
-      `الريع المتاح للتوزيع: ${availableYield.toLocaleString()} ر.س\nأدخل المبلغ المراد توزيعه على المستفيدين حسب أسهمهم:`,
+      `الريع المتاح للتوزيع بعد احتجاز 10% للصيانة: ${availableYield.toLocaleString()} ر.س\nأدخل المبلغ المراد توزيعه على المستفيدين حسب أسهمهم:`,
       String(availableYield)
     );
     if (input === null) return;

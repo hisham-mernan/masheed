@@ -5,6 +5,7 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import NoWaqfHome from "@/components/platform/NoWaqfHome";
 import ColumnChart, { type Column } from "@/components/dashboard/home/ColumnChart";
 import { nowMs } from "@/lib/account";
+import { yieldPosition } from "@/lib/reserve";
 import { loadCompliance } from "@/lib/compliance/load";
 import { saveSnapshot } from "@/lib/compliance/snapshot";
 
@@ -86,9 +87,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
   const tx = (transactions || []).map((t) => ({ ...t, amount: Number(t.amount || 0) }));
   const totalAssets = (assets || []).reduce((sum, a) => sum + Number(a.valuation || 0), 0);
-  // Same rule as the distribution engine: yield income minus everything already distributed
-  const available = tx.filter((t) => t.type === "income" && t.is_yield).reduce((s, t) => s + t.amount, 0)
-    - tx.filter((t) => t.type === "distribution").reduce((s, t) => s + t.amount, 0);
+  // Same rule as the distribution engine: 90% of yield income (10% kept for maintenance) minus what was distributed
+  const { available } = yieldPosition(tx);
 
   // Monthly buckets for this period and the one before it (Riyadh calendar months)
   const nowR = new Date(nowMs() + 3 * 3600_000);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import DistributeButton from "@/components/dashboard/DistributeButton";
 import SettleButton from "@/components/dashboard/SettleButton";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
+import { yieldPosition } from "@/lib/reserve";
 
 const WRITE_ROLES = ["admin", "supervisor"];
 
@@ -46,9 +47,8 @@ export default async function BeneficiaryPage() {
   const activeBeneficiariesCount = beneficiaries?.filter(b => b.status === 'active').length || 0;
   const totalWalletBalance = beneficiaries?.reduce((sum, b) => sum + Number(b.wallet_balance || 0), 0) || 0;
 
-  const totalIncome = transactions?.filter(t => t.type === 'income' && t.is_yield).reduce((s, t) => s + Number(t.amount), 0) || 0;
-  const totalDistributed = transactions?.filter(t => t.type === 'distribution').reduce((s, t) => s + Number(t.amount), 0) || 0;
-  const availableYield = totalIncome - totalDistributed;
+  // 10% of yield is kept as the maintenance reserve (G06); the database applies the same rule
+  const { reserve, available: availableYield } = yieldPosition(transactions || []);
 
   return (
     <div className={`${styles.page} fade-in`}>
@@ -84,7 +84,7 @@ export default async function BeneficiaryPage() {
           <div className={styles.statValue} style={{ color: availableYield > 0 ? "#10B981" : undefined }}>
             {availableYield.toLocaleString()} <small>ر.س</small>
           </div>
-          <div className={styles.statDesc}>إيرادات الريع ناقص التوزيعات السابقة</div>
+          <div className={styles.statDesc}>90% من إيرادات الريع ناقص التوزيعات السابقة؛ يُحتجز {reserve.toLocaleString()} ر.س (10%) للصيانة</div>
         </div>
         <div className={`${styles.statCard} glass-card`}>
           <div className={styles.statLabel}>إجمالي الأرصدة المعلقة</div>

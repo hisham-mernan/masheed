@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
+import { yieldPosition } from "@/lib/reserve";
 
 const WRITE_ROLES = ["admin", "supervisor"];
 
@@ -909,7 +910,7 @@ export async function askAssistant(query: string): Promise<{ reply: string }> {
 
   const totalVal = (assets || []).reduce((s, a) => s + Number(a.valuation || 0), 0);
   const income = (tx || []).filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount), 0);
-  const yieldSum = (tx || []).filter(t => t.type === "income" && t.is_yield).reduce((s, t) => s + Number(t.amount), 0);
+  const yp = yieldPosition(tx || []);
   const expense = (tx || []).filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount), 0);
   const openTasks = (tasks || []).filter(t => t.status === "open").length;
   const urgentTasks = (tasks || []).filter(t => t.status === "open" && t.priority === "urgent").length;
@@ -922,7 +923,7 @@ export async function askAssistant(query: string): Promise<{ reply: string }> {
     const zakatable = (assets || []).filter(a => a.category === "cash" || a.category === "investment").reduce((s, a) => s + Number(a.valuation || 0), 0);
     reply = `حسبة استرشادية من بياناتك الفعلية: الوعاء الزكوي التقديري (الأصول النقدية والاستثمارية، دون أرصدة المستفيدين لأنها ملك لهم) = ${fmtN(zakatable)} ر.س، والزكاة بواقع 2.5٪ ≈ ${fmtN(zakatable * 0.025)} ر.س. تنبيه: زكاة الأوقاف لها أحكام خاصة — أنصحك بإصدار "تقرير الزكاة" من مركز التقارير وعرضه على مستشار شرعي من صفحة الاستشارات للاعتماد.`;
   } else if (/ريع|توزيع|مستفيد/.test(q)) {
-    reply = `وضع الريع الحالي: إجمالي الإيرادات المسجلة ${fmtN(income)} ر.س، منها ريع قابل للتوزيع ${fmtN(yieldSum)} ر.س، وأرصدة محافظ المستفيدين الحالية ${fmtN(wallets)} ر.س. تقدر تبدأ توزيعة جديدة من صفحة المستفيدين — وهتمر على مركز الاعتمادات (Maker–Checker) قبل التنفيذ.`;
+    reply = `وضع الريع الحالي: إجمالي الإيرادات المسجلة ${fmtN(income)} ر.س، منها ريع ${fmtN(yp.income)} ر.س يُحتجز 10% منه للصيانة، والمتاح للتوزيع الآن ${fmtN(yp.available)} ر.س، وأرصدة محافظ المستفيدين الحالية ${fmtN(wallets)} ر.س. تقدر تبدأ توزيعة جديدة من صفحة المستفيدين — وهتمر على مركز الاعتمادات (Maker–Checker) قبل التنفيذ.`;
   } else if (/صيانة|مهام|مهمه/.test(q)) {
     reply = `لديك ${openTasks} مهمة صيانة مفتوحة${urgentTasks > 0 ? ` منها ${urgentTasks} عاجلة ⚠️` : ""}. راجع صفحة مهام الصيانة، ولو حابب ملخصاً رسمياً أصدر "تقرير الصيانة" من مركز التقارير.`;
   } else if (/طرح|سوق|صكوك|تداول|استثمار/.test(q)) {

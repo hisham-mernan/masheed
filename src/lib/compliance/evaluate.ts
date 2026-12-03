@@ -103,6 +103,20 @@ export function evaluate(data: ComplianceData, nowMs: number): { results: Result
 
   // Evidence rules the system can also judge from its own records; returns null to fall back to evidence
   const checked: Record<string, () => Omit<Result, "rule" | "evidence"> | null> = {
+    G06: () => {
+      // 10% of yield is kept for maintenance before distributing (migration 39): over the records loaded
+      // (three years), distributions should not pass 90% of the yield recorded
+      const income = yieldIncome(0, t);
+      if (income <= 0) return null;
+      const paid = data.transactions.filter((x) => x.type === "distribution" && x.transaction_date && d(x.transaction_date) <= t).reduce((s, x) => s + Number(x.amount || 0), 0);
+      const reserve = income * 0.1;
+      const kept = Math.max(0, Math.min(reserve, income - paid));
+      const v = Math.round((kept / reserve) * 100) / 100;
+      const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
+      return v >= 1
+        ? { status: "met", value: 1, note: `يُحتجز 10% من الريع للصيانة قبل التوزيع: ${fmt(reserve)} ر.س من ريع ثلاث سنوات.` }
+        : { status: v > 0 ? "partial" : "failed", value: v, note: `وُزّع أكثر من 90% من ريع ثلاث سنوات؛ المحتجز للصيانة ${fmt(kept)} من ${fmt(reserve)} ر.س. التوزيعات القادمة تحتجز 10% تلقائياً.` };
+    },
     G10: () => {
       // Documented board meetings with attendance in the last 12 months, against the waqf's adopted number
       const held = data.meetings.filter((m) => m.status === "documented" && m.attended && d(m.meeting_date) >= t - 365 * DAY && d(m.meeting_date) <= t).length;
