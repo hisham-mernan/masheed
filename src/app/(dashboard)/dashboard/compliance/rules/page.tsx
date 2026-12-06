@@ -11,6 +11,7 @@ import StatusButtons from "@/components/dashboard/StatusButtons";
 import { PageHead, s } from "@/components/platform/ui";
 import ScoreHistory from "@/components/dashboard/ScoreHistory";
 import { saveSnapshot } from "@/lib/compliance/snapshot";
+import RulebookAssistant from "@/components/dashboard/RulebookAssistant";
 import styles from "./rules.module.css";
 
 export const metadata = { title: "مؤشر الامتثال | مَشيد" };
@@ -24,7 +25,7 @@ const KIND_AR: Record<string, string> = { document: "مستند", court_ref: "إ
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v)}%`);
 const fmtDate = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("ar-SA-u-nu-latn", { dateStyle: "medium", timeZone: "UTC" });
 
-function RuleRow({ r, canWrite, canWithdraw }: { r: Result; canWrite: boolean; canWithdraw: boolean }) {
+function RuleRow({ r, canWrite, canWithdraw, canAsk }: { r: Result; canWrite: boolean; canWithdraw: boolean; canAsk: boolean }) {
   const [label, cls] = STATUS[r.status];
   return (
     <tr className={r.status === "na" ? styles.dim : undefined}>
@@ -48,13 +49,16 @@ function RuleRow({ r, canWrite, canWithdraw }: { r: Result; canWrite: boolean; c
         <span className={`${styles.pill} ${cls}`}>{label}{r.status === "partial" ? ` ${Math.round(r.value * 100)}%` : ""}</span>
         <div className={styles.note}>{r.note}</div>
       </td>
-      <td>{canWrite && r.status !== "na" && r.rule.basis === "evidence" && <Link href={`?rule=${r.rule.code}#evidence`} className={styles.link}>سجّل دليلاً</Link>}</td>
+      <td>
+        {canWrite && r.status !== "na" && r.rule.basis === "evidence" && <Link href={`?rule=${r.rule.code}#evidence`} className={styles.link}>سجّل دليلاً</Link>}
+        {canAsk && r.status !== "na" && <div><Link href={`?ask=${r.rule.code}#assistant`} className={styles.link}>اشرحها</Link></div>}
+      </td>
     </tr>
   );
 }
 
-export default async function ComplianceRulesPage({ searchParams }: { searchParams: Promise<{ rule?: string }> }) {
-  const { rule: preset } = await searchParams;
+export default async function ComplianceRulesPage({ searchParams }: { searchParams: Promise<{ rule?: string; ask?: string }> }) {
+  const { rule: preset, ask } = await searchParams;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   const { data: profile } = await supabase.from("profiles").select("role, waqf_id, is_platform_admin").eq("id", user?.id).single();
@@ -62,6 +66,8 @@ export default async function ComplianceRulesPage({ searchParams }: { searchPara
   const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;
   const canWrite = !!profile?.is_platform_admin || ["admin", "supervisor"].includes(profile?.role || "");
   const canWithdraw = !!profile?.is_platform_admin || profile?.role === "admin";
+  // The Rulebook assistant (migration 41): staff who read the Rulebook, once the Anthropic key is set
+  const canAsk = (!!profile?.is_platform_admin || ["admin", "supervisor", "auditor"].includes(profile?.role || "")) && !!process.env.ANTHROPIC_API_KEY;
 
   if (!waqfId) {
     return (
@@ -146,13 +152,24 @@ export default async function ComplianceRulesPage({ searchParams }: { searchPara
         </section>
       )}
 
+      {profile?.is_platform_admin && !process.env.ANTHROPIC_API_KEY && (
+        <div className={`${s.alert} ${s.alertInfo}`}>مساعد القواعد يظهر هنا بعد ضبط ANTHROPIC_API_KEY في إعدادات Vercel وتشغيل الترحيل 41.</div>
+      )}
+      {canAsk && (
+        <section className={s.panel} id="assistant">
+          <h2>مساعد القواعد</h2>
+          <p>يشرح القاعدة، ويرتب ما ينقص الوقف، ويصوغ مسودات الخطابات والإقرارات، من حالة الوقف الظاهرة في هذه الصفحة. حتى 30 طلباً في اليوم لكل مستخدم.</p>
+          <RulebookAssistant key={ask || "none"} preset={ask} rules={c.results.filter((r) => r.status !== "na").map((r) => ({ code: r.rule.code, title: r.rule.title }))} />
+        </section>
+      )}
+
       <section className={s.panel}>
         <h2>القواعد الملزمة</h2>
         <p>من نظام الهيئة ولائحة النظارة وجدول المخالفات ومعايير المستفيد الحقيقي ولوائح المنتجات الاستثمارية وجمع التبرعات.</p>
         <div className={s.tableWrap}>
           <table className={`${s.table} ${styles.table}`}>
             <thead><tr><th>الرمز</th><th>القاعدة</th><th>الأهمية</th><th>الحالة</th><th></th></tr></thead>
-            <tbody>{binding.map((r) => <RuleRow key={r.rule.code} r={r} canWrite={canWrite} canWithdraw={canWithdraw} />)}</tbody>
+            <tbody>{binding.map((r) => <RuleRow key={r.rule.code} r={r} canWrite={canWrite} canWithdraw={canWithdraw} canAsk={canAsk} />)}</tbody>
           </table>
         </div>
       </section>
@@ -163,7 +180,7 @@ export default async function ComplianceRulesPage({ searchParams }: { searchPara
         <div className={s.tableWrap}>
           <table className={`${s.table} ${styles.table}`}>
             <thead><tr><th>الرمز</th><th>الممارسة</th><th>المبدأ</th><th>الحالة</th><th></th></tr></thead>
-            <tbody>{guidance.map((r) => <RuleRow key={r.rule.code} r={{ ...r, rule: { ...r.rule, source: `${r.rule.principle} ${PRINCIPLES[r.rule.principle || ""] || ""} · ${r.rule.source}` } }} canWrite={canWrite} canWithdraw={canWithdraw} />)}</tbody>
+            <tbody>{guidance.map((r) => <RuleRow key={r.rule.code} r={{ ...r, rule: { ...r.rule, source: `${r.rule.principle} ${PRINCIPLES[r.rule.principle || ""] || ""} · ${r.rule.source}` } }} canWrite={canWrite} canWithdraw={canWithdraw} canAsk={canAsk} />)}</tbody>
           </table>
         </div>
       </section>
