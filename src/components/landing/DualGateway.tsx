@@ -26,7 +26,7 @@ export default function DualGateway() {
           textAnchor="middle"
           dominantBaseline="middle"
           style={{
-            fontFamily: "var(--font-heading), 'Cairo', sans-serif",
+            fontFamily: "var(--font-heading)",
             fontWeight: 900,
             fontSize: "32vw",
           }}

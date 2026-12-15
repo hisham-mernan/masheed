@@ -24,11 +24,11 @@
 --gradient-hero-panel:linear-gradient(145deg,#4a2d8a 0%,#6b46a8 40%,#8561AD 100%);
 --pattern-lattice:repeating-linear-gradient(45deg,rgba(255,255,255,0.06) 0px,rgba(255,255,255,0.06) 1px,transparent 1px,transparent 60px),repeating-linear-gradient(-45deg,rgba(255,255,255,0.06) 0px,rgba(255,255,255,0.06) 1px,transparent 1px,transparent 60px);
 --ease-editorial:cubic-bezier(0.22,1,0.36,1);
-/* type — next/font sets --font-thmanyah-* on <body> */
---font-fallback:var(--font-plex-arabic),"IBM Plex Sans Arabic",var(--font-cairo),"Cairo";
---font-heading:var(--font-thmanyah-display),"Thmanyah Serif Display",var(--font-fallback),serif;
---font-body:var(--font-thmanyah-sans),"Thmanyah Sans",var(--font-fallback),sans-serif;
---font-num:var(--font-thmanyah-sans),"Thmanyah Sans",var(--font-fallback),sans-serif;
+/* IBM Plex Sans Arabic (next/font sets --font-plex-arabic on <body>) */
+--font-fallback:var(--font-plex-arabic),"IBM Plex Sans Arabic",system-ui;
+--font-heading:var(--font-fallback),sans-serif;
+--font-body:var(--font-fallback),sans-serif;
+--font-num:var(--font-fallback),sans-serif;
 
 --mw-max:1280px;--mw-pad:40px;--ink-warm:#12150F;
 background:#fff;color:var(--color-ink);font-family:var(--font-body);line-height:1.65;-webkit-font-smoothing:antialiased;text-align:right}

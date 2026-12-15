@@ -14,11 +14,11 @@
 --shadow-float:0 16px 40px -12px rgba(15,15,20,0.18);--shadow-modal:0 24px 48px -12px rgba(15,15,20,0.22);
 --gradient-sidebar:linear-gradient(180deg,#0F0F1A 0%,#12102A 100%);
 --ease-out:cubic-bezier(0.0,0,0.2,1);
-/* Thmanyah first, then IBM Plex Sans Arabic, then Cairo (next/font sets the variables on <body>) */
---font-fallback:var(--font-plex-arabic),"IBM Plex Sans Arabic",var(--font-cairo),"Cairo";
---font-heading:var(--font-thmanyah-display),"Thmanyah Serif Display",var(--font-fallback),serif;
---font-body:var(--font-thmanyah-sans),"Thmanyah Sans",var(--font-fallback),sans-serif;
---font-num:var(--font-thmanyah-sans),"Thmanyah Sans",var(--font-fallback),sans-serif;
+/* IBM Plex Sans Arabic (next/font sets --font-plex-arabic on <body>) */
+--font-fallback:var(--font-plex-arabic),"IBM Plex Sans Arabic",system-ui;
+--font-heading:var(--font-fallback),sans-serif;
+--font-body:var(--font-fallback),sans-serif;
+--font-num:var(--font-fallback),sans-serif;
 font-family:var(--font-body);color:var(--color-ink);background:#fff;line-height:1.7;min-height:100vh;text-align:right;-webkit-font-smoothing:antialiased}
 .wb *,.wb *::before,.wb *::after{box-sizing:border-box}
 .wb button,.wb input,.wb select,.wb textarea{font-family:var(--font-body)}

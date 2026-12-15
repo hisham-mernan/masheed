@@ -18,7 +18,7 @@
 }
 
 .word {
-  font-family: var(--font-heading), 'Cairo', sans-serif;
+  font-family: var(--font-heading);
   font-weight: 800;
   font-size: 72px;
   letter-spacing: 0.01em;

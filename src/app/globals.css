@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&family=Noto+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
 
 
 
@@ -97,7 +96,8 @@
   --gradient-sidebar:     linear-gradient(180deg, #0F0F1A 0%, #12102A 100%);
   --gradient-hero-panel:  linear-gradient(145deg, #4a2d8a 0%, #6b46a8 40%, #8561AD 100%);
   --pattern-lattice:      repeating-linear-gradient(45deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 60px), repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 60px);
-  --font-num:             var(--font-thmanyah-sans), "Thmanyah Sans", var(--font-plex-arabic), sans-serif;
+  /* IBM Plex Sans Arabic throughout: the typeface of the Saudi government's unified design system */
+  --font-num:             var(--font-plex-arabic), "IBM Plex Sans Arabic", system-ui, sans-serif;
 
   /* Older names still used by many system pages; they were never defined, so
      inputs lost their borders and muted text fell back to the body colour */
@@ -109,13 +109,9 @@
 }
 
 /* ─── Typography by Direction ─── */
-[dir="rtl"] {
-  --font-heading: var(--font-thmanyah-display), 'Cairo', sans-serif;
-  --font-body:    var(--font-thmanyah-sans), 'Cairo', sans-serif;
-}
-[dir="ltr"] {
-  --font-heading: 'Inter', sans-serif;
-  --font-body:    'Inter', sans-serif;
+[dir="rtl"], [dir="ltr"] {
+  --font-heading: var(--font-plex-arabic), "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-body:    var(--font-plex-arabic), "IBM Plex Sans Arabic", system-ui, sans-serif;
 }
 
 /* ════════════════════════════════
