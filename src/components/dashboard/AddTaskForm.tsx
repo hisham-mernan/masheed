@@ -1,14 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { addMaintenanceTask } from "@/app/actions";
 
 export default function AddTaskForm({ assets, defaultAsset, members = [] }: { assets: { id: string; name: string }[]; defaultAsset?: string; members?: { id: string; full_name: string | null }[] }) {
   const [open, setOpen] = useState(!!defaultAsset);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const router = useRouter();
 
   const inputStyle: React.CSSProperties = {
     padding: "0.6rem",
@@ -28,7 +26,6 @@ export default function AddTaskForm({ assets, defaultAsset, members = [] }: { as
     else {
       (e.target as HTMLFormElement).reset();
       setOpen(false);
-      router.refresh();
     }
   }
 

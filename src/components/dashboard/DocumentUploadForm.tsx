@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { saveDocument } from "@/app/actions";
 import { createClient } from "@/lib/supabase/client";
 
@@ -12,7 +11,6 @@ export default function DocumentUploadForm({ assets, waqfId }: { assets: { id: s
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
-  const router = useRouter();
 
   const inputStyle: React.CSSProperties = {
     padding: "0.65rem",
@@ -54,7 +52,6 @@ export default function DocumentUploadForm({ assets, waqfId }: { assets: { id: s
     else {
       form.reset();
       setFileName("");
-      router.refresh();
     }
   }
 

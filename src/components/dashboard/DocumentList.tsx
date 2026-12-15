@@ -1,25 +1,21 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { getDocumentFile, setDocumentArchived } from "@/app/actions";
 
 const TYPE_AR: Record<string, string> = { sukuk: "صك وقف", contract: "عقد", receipt: "إيصال", minutes: "محضر اجتماع", other: "أخرى" };
 
 export default function DocumentList({ documents, isAdmin }: { documents: any[]; isAdmin: boolean }) {
-  const router = useRouter();
 
   async function handleArchive(doc: any) {
     const reason = prompt(`سبب أرشفة "${doc.title}" (يبقى المستند محفوظاً ويمكن استرجاعه):`);
     if (reason === null) return;
     const res = await setDocumentArchived(doc.id, true, reason);
     if (res?.error) alert("خطأ: " + res.error);
-    else router.refresh();
   }
 
   async function handleRestore(doc: any) {
     const res = await setDocumentArchived(doc.id, false);
     if (res?.error) alert("خطأ: " + res.error);
-    else router.refresh();
   }
 
   async function openFile(doc: any) {

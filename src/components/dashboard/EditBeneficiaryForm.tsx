@@ -27,7 +27,6 @@ export default function EditBeneficiaryForm({ beneficiary, classes = [] }: { ben
     if (res?.error) setError(res.error);
     else {
       router.push("/dashboard/beneficiary");
-      router.refresh();
     }
   }
 

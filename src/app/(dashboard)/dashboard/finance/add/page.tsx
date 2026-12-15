@@ -3,6 +3,7 @@ import { createClient, getUser } from "@/lib/supabase/server";
 import { addTransaction } from "@/app/actions";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
+import SubmitButton from "@/components/SubmitButton";
 
 const field: React.CSSProperties = { padding: "0.75rem", borderRadius: "6px", border: "1px solid var(--border-color)", background: "var(--bg-main)", color: "var(--text-main)", width: "100%" };
 const label: React.CSSProperties = { fontWeight: 600, color: "var(--text-main)" };
@@ -139,7 +140,7 @@ export default async function AddTransactionPage({ searchParams }: { searchParam
 
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "1rem", marginTop: "0.5rem" }}>
             <Link href="/dashboard/finance" className="btn-outline" style={{ textDecoration: "none" }}>إلغاء</Link>
-            <button type="submit" className="btn-primary">تسجيل المعاملة</button>
+            <SubmitButton pendingText="جارٍ التسجيل…" className="btn-primary">تسجيل المعاملة</SubmitButton>
           </div>
         </form>
       </div>

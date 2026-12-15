@@ -4,6 +4,7 @@ import ServiceRequestForm from "@/components/platform/ServiceRequestForm";
 import { PageHead, s } from "@/components/platform/ui";
 import { getAccountContext, SAR } from "@/lib/account";
 import { buyService } from "@/lib/platform-actions";
+import SubmitButton from "@/components/SubmitButton";
 
 export default async function ServicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ need?: string }> }) {
   const { id } = await params;
@@ -49,7 +50,7 @@ export default async function ServicePage({ params, searchParams }: { params: Pr
                 <span>أوافق على <a href="/terms" target="_blank" rel="noopener">الشروط والأحكام</a> و<a href="/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a></span>
               </label>
               {needTerms && <p role="alert" style={{ color: "#DC2626", fontSize: "0.85rem", margin: "0 0 0.75rem" }}>يلزم الموافقة على الشروط والأحكام قبل الدفع.</p>}
-              <button className={`${s.btn} ${s.btnBlock}`}>ادفع واشترك</button>
+              <SubmitButton pendingText="جارٍ التحويل للدفع…" className={`${s.btn} ${s.btnBlock}`}>ادفع واشترك</SubmitButton>
             </form>
             <p className={s.hint} style={{ marginTop: "0.75rem" }}>الدفع عبر بوابة ميسّر الآمنة (مدى، فيزا، ماستركارد).</p>
           </section>

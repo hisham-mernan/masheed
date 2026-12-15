@@ -3,6 +3,7 @@ import { REQUEST_STATUS } from "@/components/platform/options";
 import { PageHead, Pill, s } from "@/components/platform/ui";
 import { dateAr, getAccountContext, SAR } from "@/lib/account";
 import { payRequest } from "@/lib/platform-actions";
+import SubmitButton from "@/components/SubmitButton";
 
 export const metadata = { title: "طلباتي | مَشيد" };
 
@@ -36,7 +37,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   <td><Pill map={REQUEST_STATUS} value={r.status} /></td>
                   <td>
                     {due ? (
-                      <form action={payRequest}><input type="hidden" name="id" value={r.id} /><button className={`${s.btn} ${s.btnSm}`}>ادفع الآن</button></form>
+                      <form action={payRequest}><input type="hidden" name="id" value={r.id} /><SubmitButton pendingText="جارٍ التحويل…" className={`${s.btn} ${s.btnSm}`}>ادفع الآن</SubmitButton></form>
                     ) : null}
                   </td>
                 </tr>

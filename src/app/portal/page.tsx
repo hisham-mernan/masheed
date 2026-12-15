@@ -4,6 +4,7 @@ import { portalSignOut, submitDataUpdate, submitRequest } from "@/lib/portal-act
 import AdminForm from "@/components/platform/AdminForm";
 import { Pill, s } from "@/components/platform/ui";
 import styles from "./portal.module.css";
+import SubmitButton from "@/components/SubmitButton";
 
 export const metadata = { title: "بوابة المستفيد | مَشيد" };
 
@@ -34,7 +35,7 @@ export default async function PortalPage() {
   const header = (
     <header className={styles.top}>
       <img src="/brand/masheed-lockup.svg" alt="مَشيد" />
-      <form action={portalSignOut}><button>تسجيل الخروج</button></form>
+      <form action={portalSignOut}><SubmitButton pendingText="جارٍ الخروج…">تسجيل الخروج</SubmitButton></form>
     </header>
   );
 

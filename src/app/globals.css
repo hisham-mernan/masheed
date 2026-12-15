@@ -417,3 +417,6 @@ img { max-width: 100%; height: auto; display: block; }
   opacity: 0.95;
   color: var(--color-primary-light);
 }
+
+/* A button whose form is sending */
+button[aria-busy="true"] { cursor: progress; opacity: 0.7; }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { decideApproval, executeApproval } from "@/app/actions";
 
 const today = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
@@ -23,7 +22,6 @@ export default function ApprovalActions({
   const [ref, setRef] = useState("");
   const [date, setDate] = useState(today);
   const [error, setError] = useState("");
-  const router = useRouter();
 
   if (!canWrite) return <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>—</span>;
 
@@ -34,7 +32,6 @@ export default function ApprovalActions({
     const res = await decideApproval(requestId, decision, note || undefined);
     setLoading(false);
     if (res?.error) alert("خطأ: " + res.error);
-    else router.refresh();
   }
 
   async function execute() {
@@ -47,7 +44,6 @@ export default function ApprovalActions({
     const res = await executeApproval(requestId, type === "settle_wallets" ? { ref: ref.trim(), date } : undefined);
     setLoading(false);
     if (res?.error) setError(res.error);
-    else router.refresh();
   }
 
   if (status === "pending") {

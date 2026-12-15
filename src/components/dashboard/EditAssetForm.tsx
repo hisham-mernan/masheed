@@ -27,7 +27,6 @@ export default function EditAssetForm({ asset }: { asset: any }) {
     if (res?.error) setError(res.error);
     else {
       router.push("/dashboard/assets");
-      router.refresh();
     }
   }
 

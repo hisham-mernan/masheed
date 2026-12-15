@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { updateMyProfile, changeMyPassword } from "@/app/actions";
 
 export default function ProfileForms({ currentName }: { currentName: string }) {
@@ -9,7 +8,6 @@ export default function ProfileForms({ currentName }: { currentName: string }) {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
 
   const inputStyle: React.CSSProperties = {
     padding: "0.75rem",
@@ -31,7 +29,6 @@ export default function ProfileForms({ currentName }: { currentName: string }) {
     if (res?.error) setMsg({ ok: false, text: res.error });
     else {
       setMsg({ ok: true, text: "تم تحديث الاسم بنجاح" });
-      router.refresh();
     }
   }
 

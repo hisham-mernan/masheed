@@ -21,7 +21,6 @@ export default function AddUserPage() {
       setError(res.error);
     } else {
       router.push("/dashboard/compliance?success=1");
-      router.refresh();
     }
   }
 

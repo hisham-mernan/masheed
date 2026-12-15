@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { deleteAsset } from "@/app/actions";
 import styles from "@/app/(dashboard)/dashboard/assets/assets.module.css";
@@ -18,7 +17,6 @@ export default function AssetsTable({ assets, canWrite, isAdmin }: { assets: any
   const [search, setSearch] = useState("");
   const [view, setView] = useState<"list" | "cards">("list");
   const [qr, setQr] = useState<{ name: string; url: string } | null>(null);
-  const router = useRouter();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -40,7 +38,6 @@ export default function AssetsTable({ assets, canWrite, isAdmin }: { assets: any
     if (!confirm(`حذف الأصل "${asset.name}" نهائياً؟ لا يمكن التراجع.`)) return;
     const res = await deleteAsset(asset.id);
     if (res?.error) alert("خطأ: " + res.error);
-    else router.refresh();
   }
 
   return (

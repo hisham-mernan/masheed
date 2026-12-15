@@ -2,6 +2,7 @@ import { PAYMENT_STATUS } from "@/components/platform/options";
 import { PageHead, Pill, s } from "@/components/platform/ui";
 import { dateAr, getAccountContext, SAR } from "@/lib/account";
 import { buyPackage } from "@/lib/platform-actions";
+import SubmitButton from "@/components/SubmitButton";
 
 export const metadata = { title: "الباقة والفوترة | مَشيد" };
 
@@ -44,7 +45,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
               <ul className={s.list}>{(p.features as string[]).map((f) => <li key={f}>{f}</li>)}</ul>
               <form action={buyPackage}>
                 <input type="hidden" name="package" value={p.id} />
-                <button className={`${s.btn} ${s.btnBlock} ${(chosen ? chosen === p.id : p.best) ? "" : s.btnGhost}`}>{current ? "جدّد الباقة" : "اشترك الآن"}</button>
+                <SubmitButton pendingText="جارٍ التحويل للدفع…" className={`${s.btn} ${s.btnBlock} ${(chosen ? chosen === p.id : p.best) ? "" : s.btnGhost}`}>{current ? "جدّد الباقة" : "اشترك الآن"}</SubmitButton>
               </form>
             </article>
           );
