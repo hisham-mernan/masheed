@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import styles from "../assets/assets.module.css";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
@@ -12,7 +12,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const { q } = await searchParams;
   const query = (q || "").trim().slice(0, 100);
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
 

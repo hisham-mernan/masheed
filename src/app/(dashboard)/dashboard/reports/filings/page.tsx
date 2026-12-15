@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { addReportFiling, updateReportFiling, withdrawReportFiling } from "@/lib/compliance/actions";
 import AdminForm from "@/components/platform/AdminForm";
@@ -17,7 +17,7 @@ type Filing = {
 // Rules R18–R21 read it before falling back to evidence (migration 40).
 export default async function ReportFilingsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("role, waqf_id, is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
   const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;

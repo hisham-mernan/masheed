@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import ApprovalActions from "@/components/dashboard/ApprovalActions";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
@@ -18,7 +18,7 @@ const STATUS_AR: Record<string, { label: string; color: string }> = {
 
 export default async function ApprovalsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase
     .from("profiles")
     .select("role, is_platform_admin")

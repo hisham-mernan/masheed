@@ -1,5 +1,5 @@
 import styles from "./assets.module.css";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import ExportButton from "@/components/dashboard/ExportButton";
 import AssetsTable from "@/components/dashboard/AssetsTable";
@@ -7,7 +7,7 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 
 export default async function AssetsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("role, is_platform_admin").eq("id", user?.id).single();
   const canWrite = ["admin", "supervisor"].includes(profile?.role || "");
   const isAdmin = profile?.role === "admin";

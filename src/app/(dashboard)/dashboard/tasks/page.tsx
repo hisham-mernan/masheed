@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import AddTaskForm from "@/components/dashboard/AddTaskForm";
 import TaskActions from "@/components/dashboard/TaskActions";
@@ -20,7 +20,7 @@ const statusMap: Record<string, string> = {
 export default async function TasksPage({ searchParams }: { searchParams: Promise<{ asset?: string }> }) {
   const params = await searchParams;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("role, is_platform_admin").eq("id", user?.id).single();
   const canWrite = ["admin", "supervisor"].includes(profile?.role || "");
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;

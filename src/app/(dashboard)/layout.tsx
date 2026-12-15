@@ -1,6 +1,6 @@
 import Sidebar from "@/components/dashboard/Sidebar";
 import TopNav from "@/components/dashboard/TopNav";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import styles from "./layout.module.css";
 import { redirect } from "next/navigation";
 import { getWaqfScope } from "@/lib/waqf-scope";
@@ -13,58 +13,32 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
 
   if (!user) {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, role, waqf_id, is_platform_admin")
-    .eq("id", user.id)
-    .single();
-
-  const { data: waqfs } = await supabase
-    .from("waqfs")
-    .select("id, name");
-
-  const scope = await getWaqfScope();
-  const access = (await getAccountContext())?.access;
+  // Everything the shell needs, fetched at once rather than one query after another
+  const [
+    { data: profile }, { data: waqfs }, scope, ctx,
+    { count: openTasks }, { data: recentLogs }, { data: pendingApprovalsData }, { data: openTasksData }, { data: reads },
+  ] = await Promise.all([
+    supabase.from("profiles").select("full_name, role, waqf_id, is_platform_admin").eq("id", user.id).single(),
+    supabase.from("waqfs").select("id, name"),
+    getWaqfScope(),
+    getAccountContext(),
+    supabase.from("maintenance_tasks").select("id", { count: "exact", head: true }).eq("status", "open"),
+    supabase.from("audit_logs").select("id, action, entity_type, created_at, profiles(full_name)").order("created_at", { ascending: false }).limit(5),
+    supabase.from("approval_requests").select("id, type, amount, created_at").eq("status", "pending").order("created_at", { ascending: false }).limit(5),
+    supabase.from("maintenance_tasks").select("id, title, due_date").eq("status", "open").order("created_at", { ascending: false }).limit(5),
+    // حالة القراءة لهذا المستخدم
+    supabase.from("notification_reads").select("ref_key").eq("user_id", user.id),
+  ]);
+  const access = ctx?.access;
   const isPlatformAdmin = !!profile?.is_platform_admin;
   const selectedWaqf = scope === "all" ? "all" : scope || (isPlatformAdmin ? "all" : profile?.waqf_id || "");
 
-  // Real notification data
-  const { count: openTasks } = await supabase
-    .from("maintenance_tasks")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "open");
-
-  const { data: recentLogs } = await supabase
-    .from("audit_logs")
-    .select("id, action, entity_type, created_at, profiles(full_name)")
-    .order("created_at", { ascending: false })
-    .limit(5);
-
-  const { data: pendingApprovalsData } = await supabase
-    .from("approval_requests")
-    .select("id, type, amount, created_at")
-    .eq("status", "pending")
-    .order("created_at", { ascending: false })
-    .limit(5);
-
-  const { data: openTasksData } = await supabase
-    .from("maintenance_tasks")
-    .select("id, title, due_date")
-    .eq("status", "open")
-    .order("created_at", { ascending: false })
-    .limit(5);
-
-  // حالة القراءة لهذا المستخدم
-  const { data: reads } = await supabase
-    .from("notification_reads")
-    .select("ref_key")
-    .eq("user_id", user.id);
   const readSet = new Set((reads || []).map((r) => r.ref_key));
 
   const notifications = [

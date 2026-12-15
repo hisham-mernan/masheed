@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import ProfileForms from "@/components/dashboard/ProfileForms";
 import AccountForm from "@/components/platform/AccountForm";
@@ -10,7 +10,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
   const { need } = await searchParams;
   const account = (await getAccountContext())?.account;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) redirect("/login");
 
   const { data: profile } = await supabase

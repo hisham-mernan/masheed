@@ -26,9 +26,10 @@ export default async function proxy(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Reads the session token (refreshing it when it has expired). With asymmetric JWT signing
+  // keys the signature is checked locally, so this adds no call to Supabase Auth per request.
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims?.sub ? { id: claims.claims.sub } : null;
 
   // /services, /packages, /contact, /privacy and /terms belong to the System website: on the main
   // domain (masheedwaqf.com, www) send them to system.masheedwaqf.com
@@ -61,7 +62,9 @@ export default async function proxy(request: NextRequest) {
   }
 
   // Onboarding, trial and package gate. Runs here because layouts don't re-render on navigation.
-  if (isDashboardRoute && user) {
+  // Link prefetches skip it (the sidebar prefetches dozens at once); the click itself is gated.
+  const isPrefetch = request.headers.has('next-router-prefetch');
+  if (isDashboardRoute && user && !isPrefetch) {
     const { data } = await supabase.rpc('my_access');
     const target = gate(path, computeAccess((Array.isArray(data) ? data[0] : data) ?? null));
     if (target) {

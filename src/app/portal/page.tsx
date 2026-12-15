@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { portalSignOut, submitDataUpdate, submitRequest } from "@/lib/portal-actions";
 import AdminForm from "@/components/platform/AdminForm";
 import { Pill, s } from "@/components/platform/ui";
@@ -17,7 +17,7 @@ type Me = { beneficiary_name: string; waqf_name: string; beneficiary_class: stri
 
 export default async function PortalPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) redirect("/login");
   const { data: access } = await supabase.rpc("my_access");
   const row = Array.isArray(access) ? access[0] : access;

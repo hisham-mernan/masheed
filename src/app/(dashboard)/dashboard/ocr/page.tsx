@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import DocumentUploadForm from "@/components/dashboard/DocumentUploadForm";
 import DocumentList from "@/components/dashboard/DocumentList";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
@@ -6,7 +6,7 @@ import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 export default async function DocumentsPage({ searchParams }: { searchParams: Promise<{ archived?: string }> }) {
   const showArchived = (await searchParams).archived === "1";
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("role, waqf_id, is_platform_admin").eq("id", user?.id).single();
   const canWrite = ["admin", "supervisor"].includes(profile?.role || "");
   const isAdmin = profile?.role === "admin" || !!profile?.is_platform_admin;

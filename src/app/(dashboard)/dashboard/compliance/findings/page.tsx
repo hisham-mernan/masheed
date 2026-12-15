@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { moveFinding, raiseFinding } from "@/lib/user-actions";
 import AdminForm from "@/components/platform/AdminForm";
@@ -19,7 +19,7 @@ type Finding = {
 
 export default async function FindingsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: me } = await supabase.from("profiles").select("role, waqf_id, is_platform_admin").eq("id", user?.id).single();
   const scope = me?.is_platform_admin ? await getWaqfScope() : null;
   const waqfId = scope && scope !== "all" ? scope : me?.waqf_id;

@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
@@ -34,7 +34,7 @@ function beneficiaryIdentity(fd: FormData): { error: string } | Record<string, s
 }
 
 async function getProfile(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return { user: null, profile: null };
   const { data: profile } = await supabase
     .from("profiles")
@@ -533,7 +533,7 @@ export async function getDocumentFile(id: string) {
 
 export async function updateMyProfile(formData: FormData) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return { error: "غير مصرح لك" };
 
   const fullName = formData.get("full_name") as string;
@@ -547,7 +547,7 @@ export async function updateMyProfile(formData: FormData) {
 
 export async function changeMyPassword(formData: FormData) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return { error: "غير مصرح لك" };
 
   const password = formData.get("password") as string;
@@ -560,7 +560,7 @@ export async function changeMyPassword(formData: FormData) {
 
 export async function searchAll(query: string) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return { error: "غير مصرح لك" };
   const q = `%${query}%`;
 
@@ -582,7 +582,7 @@ export async function searchAll(query: string) {
 /** تعليم إشعار واحد كمقروء */
 export async function markNotificationRead(refKey: string) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return { error: "غير مصرح لك" };
   await supabase.from("notification_reads").upsert({ user_id: user.id, ref_key: refKey });
   return { success: true };
@@ -591,7 +591,7 @@ export async function markNotificationRead(refKey: string) {
 /** تعليم مجموعة إشعارات كمقروءة دفعة واحدة */
 export async function markAllNotificationsRead(refKeys: string[]) {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return { error: "غير مصرح لك" };
   if (refKeys.length > 0) {
     await supabase.from("notification_reads").upsert(

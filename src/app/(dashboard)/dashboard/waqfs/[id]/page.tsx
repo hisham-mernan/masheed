@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import SetWaqfScopeButton from "@/components/dashboard/SetWaqfScopeButton";
@@ -9,7 +9,7 @@ const CAT_AR: Record<string, string> = { real_estate: "عقاري", agricultural
 export default async function WaqfDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) redirect("/login");
 
   const { data: waqf } = await supabase.from("waqfs").select("*").eq("id", id).single();

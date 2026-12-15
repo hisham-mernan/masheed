@@ -1,5 +1,5 @@
 import styles from "./page.module.css";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import DistributeButton from "@/components/dashboard/DistributeButton";
 import SettleButton from "@/components/dashboard/SettleButton";
@@ -10,7 +10,7 @@ const WRITE_ROLES = ["admin", "supervisor"];
 
 export default async function BeneficiaryPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
 
   const { data: profile } = await supabase
     .from("profiles")

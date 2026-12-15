@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import styles from "../assets/assets.module.css";
@@ -9,7 +9,7 @@ type Item = { id: string; text: string; sub?: string };
 // approve (maker-checker) are left out; counts are the true totals, lists show the first 5.
 export default async function WorkspacePage() {
   const supabase = await createClient();
-  const { data: authData } = await supabase.auth.getUser();
+  const { data: authData } = await getUser(supabase);
   const user = authData.user;
   const { data: profile } = await supabase.from("profiles").select("full_name, role, is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;

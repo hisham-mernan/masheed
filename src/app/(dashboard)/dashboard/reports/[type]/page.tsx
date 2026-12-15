@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import PrintButton from "@/components/dashboard/PrintButton";
@@ -38,7 +38,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
   const fromIso = fromDate?.toISOString();
 
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("full_name, role, waqf_id, is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
 

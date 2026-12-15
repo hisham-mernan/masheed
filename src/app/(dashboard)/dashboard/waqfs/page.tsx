@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
@@ -6,7 +6,7 @@ const TYPE_AR: Record<string, string> = { khairi: "خيري", ahli: "أهلي / 
 
 export default async function WaqfsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) redirect("/login");
 
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user.id).single();

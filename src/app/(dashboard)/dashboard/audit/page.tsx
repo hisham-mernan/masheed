@@ -1,11 +1,11 @@
 import styles from "./audit.module.css";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import AuditLogList from "@/components/dashboard/AuditLogList";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 
 export default async function AuditPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("role, is_platform_admin").eq("id", user?.id).single();
   // The log holds before-and-after copies of personal data: admin, supervisor and auditor only (G22)
   if (!profile?.is_platform_admin && !["admin", "supervisor", "auditor"].includes(profile?.role || "")) {

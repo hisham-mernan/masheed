@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { loadCompliance } from "@/lib/compliance/load";
 import { RULES } from "@/lib/compliance/rules";
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   if (question.length > QUESTION_MAX) return say(`السؤال أطول من ${QUESTION_MAX} حرف.`, 400);
 
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return say("سجّل الدخول أولاً.", 401);
   const { data: profile } = await supabase.from("profiles").select("role, waqf_id, is_platform_admin").eq("id", user.id).single();
   if (!profile || (!profile.is_platform_admin && !["admin", "supervisor", "auditor"].includes(profile.role || ""))) return say("المساعد متاح لمدير الوقف والمشرف والمراجع.", 403);

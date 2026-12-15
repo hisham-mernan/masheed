@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { computeAccess, type AccessRow } from "@/lib/access";
 
 export type Account = { id: string; name: string; phone: string | null; has_waqf: boolean | null; trial_ends_at: string };
@@ -7,7 +7,7 @@ export type Account = { id: string; name: string; phone: string | null; has_waqf
 // The signed-in user's account, waqf and access, once per request
 export const getAccountContext = cache(async () => {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   if (!user) return null;
   const [{ data: rows }, { data: profile }] = await Promise.all([
     supabase.rpc("my_access"),

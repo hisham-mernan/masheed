@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
 import WaqfProfileForm, { type WaqfProfile } from "@/components/dashboard/WaqfProfileForm";
@@ -24,7 +24,7 @@ const fmtDate = (iso: string | null) => iso ? day(iso).toLocaleDateString("ar-SA
 
 export default async function SettingsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("full_name, role, waqf_id, is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
   const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;

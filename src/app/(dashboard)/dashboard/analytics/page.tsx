@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import styles from "../assets/assets.module.css";
 
@@ -7,7 +7,7 @@ const CAT_AR: Record<string, string> = { real_estate: "عقاري", agricultural
 
 export default async function AnalyticsPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
 

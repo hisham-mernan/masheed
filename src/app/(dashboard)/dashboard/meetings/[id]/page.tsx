@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { documentMeeting, saveAttendance, saveVotes } from "@/lib/governance-actions";
 import AdminForm from "@/components/platform/AdminForm";
 import { PageHead, Pill, s } from "@/components/platform/ui";
@@ -18,7 +18,7 @@ const withCurrent = (opts: [string, string][], current?: string) => (current ? [
 export default async function MeetingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("role, is_platform_admin").eq("id", user?.id).single();
   const isStaff = !!profile?.is_platform_admin || ["admin", "supervisor"].includes(profile?.role || "");
 

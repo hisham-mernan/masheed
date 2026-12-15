@@ -1,5 +1,5 @@
 import styles from "@/components/dashboard/home/home.module.css";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import NoWaqfHome from "@/components/platform/NoWaqfHome";
@@ -54,7 +54,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const months = [6, 12, 36].includes(Number(params?.months)) ? Number(params?.months) : 12;
 
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
 
   const { data: profile } = await supabase
     .from("profiles")

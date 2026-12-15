@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { addTransaction } from "@/app/actions";
 import { getWaqfScope, scopeQuery } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
@@ -12,7 +12,7 @@ const grid: React.CSSProperties = { display: "grid", gridTemplateColumns: "repea
 export default async function AddTransactionPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
   const [{ data: assets }, { data: budgets }, { data: accounts }, { data: investments }, { data: tasks }] = await Promise.all([

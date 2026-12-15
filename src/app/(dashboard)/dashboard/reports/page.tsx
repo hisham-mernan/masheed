@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import Link from "next/link";
 import { getWaqfScope, scopeLabel } from "@/lib/waqf-scope";
 import styles from "./reports.module.css";
@@ -66,7 +66,7 @@ export default async function ReportsHubPage({ searchParams }: { searchParams: P
   const period = PERIODS.some(p => p.id === params?.period) ? params.period! : "year";
 
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("full_name, is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
   const { data: waqfs } = await supabase.from("waqfs").select("id, name");

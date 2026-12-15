@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getWaqfScope } from "@/lib/waqf-scope";
 import { nowMs } from "@/lib/account";
 import { loadCompliance } from "@/lib/compliance/load";
@@ -60,7 +60,7 @@ function RuleRow({ r, canWrite, canWithdraw, canAsk }: { r: Result; canWrite: bo
 export default async function ComplianceRulesPage({ searchParams }: { searchParams: Promise<{ rule?: string; ask?: string }> }) {
   const { rule: preset, ask } = await searchParams;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await getUser(supabase);
   const { data: profile } = await supabase.from("profiles").select("role, waqf_id, is_platform_admin").eq("id", user?.id).single();
   const scope = profile?.is_platform_admin ? await getWaqfScope() : null;
   const waqfId = scope && scope !== "all" ? scope : profile?.waqf_id;
