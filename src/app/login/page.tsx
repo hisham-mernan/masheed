@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
@@ -18,6 +18,11 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  // Back from an activation link that couldn't sign in here (opened in another browser, or already used)
+  const search = useSyncExternalStore(() => () => {}, () => window.location.search, () => "");
+  const notice = new URLSearchParams(search).get("error") === "auth_callback"
+    ? "إن فتحت رابط التفعيل من بريدك فقد فُعّل حسابك، فسجّل الدخول. وإن لم يعمل الرابط فقد يكون منتهياً أو استُخدم من قبل."
+    : "";
   const router = useRouter();
   const supabase = createClient();
 
@@ -113,6 +118,8 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
+            {notice && !error && <div className={styles.noticeBox} role="status">{notice}</div>}
 
             {error && (
               <div className={styles.errorBox} role="alert">

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { siteOrigin } from "@/lib/site-origin";
 import { getAccountContext } from "@/lib/account";
 import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal-versions";
 
@@ -45,7 +46,8 @@ export async function registerAccount(_: FormState, fd: FormData): Promise<FormS
   const { data, error } = await supabase.auth.signUp({
     email: values.email,
     password,
-    options: { data: { account_name: values.name, phone, chosen_plan: plan } },
+    // The activation email links back to this site, then on to onboarding
+    options: { data: { account_name: values.name, phone, chosen_plan: plan }, emailRedirectTo: `${await siteOrigin()}/auth/callback?next=/dashboard/onboarding` },
   });
   if (error) {
     const taken = /registered|exists/i.test(error.message);

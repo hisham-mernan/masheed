@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { siteOrigin } from "@/lib/site-origin";
 import type { FormState } from "@/lib/platform-actions";
 
 const text = (fd: FormData, k: string, max = 4000) => String(fd.get(k) ?? "").trim().slice(0, max);
@@ -25,7 +26,7 @@ export async function joinPortal(_: FormState, fd: FormData): Promise<FormState>
   const { data, error } = await supabase.auth.signUp({
     email: values.email,
     password,
-    options: { data: { full_name: values.name, beneficiary_code: code } },
+    options: { data: { full_name: values.name, beneficiary_code: code }, emailRedirectTo: `${await siteOrigin()}/auth/callback?next=/portal` },
   });
   if (error) {
     const taken = /registered|exists/i.test(error.message);

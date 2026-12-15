@@ -1,6 +1,7 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
+import { siteOrigin } from "@/lib/site-origin";
 import { revalidatePath } from "next/cache";
 import { getAccountContext } from "@/lib/account";
 import type { FormState } from "@/lib/platform-actions";
@@ -43,10 +44,7 @@ export async function inviteBeneficiary(_: FormState, fd: FormData): Promise<For
     const m = error?.message || "";
     return { status: "error", message: m.includes("already_linked") ? "لهذا المستفيد دخول قائم" : m.includes("email_invalid") ? "البريد الإلكتروني غير صحيح" : m.includes("beneficiary_inactive") ? "المستفيد غير نشط" : "تعذّر إنشاء الدعوة" };
   }
-  const h = await headers();
-  const host = h.get("x-forwarded-host") || h.get("host") || "system.masheedwaqf.com";
-  const proto = h.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
-  const link = `${proto}://${host}/portal/join?code=${code}`;
+  const link = `${await siteOrigin()}/portal/join?code=${code}`;
   const { data: waqf } = await ctx.supabase.from("waqfs").select("name").eq("id", ctx.waqfId).single();
   const sent = await sendBeneficiaryInvite(email, link, waqf?.name || "الوقف");
   revalidatePath(PAGE);
